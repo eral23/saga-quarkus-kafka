@@ -6,14 +6,11 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;
 
-/**
- * Traductor entre el dominio ({@link Order}) y las entidades JPA ({@link OrderEntity}).
- * Es el equivalente, en el lado de la base de datos, de OrderRestMapper en el lado HTTP.
- */
+/** Convierte entre el dominio ({@link Order}) y las entidades JPA ({@link OrderEntity}). */
 @ApplicationScoped
 public class OrderEntityMapper {
 
-    /** Dominio → base de datos (para guardar). */
+    /** Del dominio a la entidad. */
     public OrderEntity toEntity(Order order) {
         OrderEntity entity = new OrderEntity(
                 order.getId(),
@@ -28,7 +25,7 @@ public class OrderEntityMapper {
         return entity;
     }
 
-    /** Base de datos → dominio (para leer). Usa restore: el pedido "se despierta", no "nace". */
+    /** De la entidad al dominio. */
     public Order toDomain(OrderEntity entity) {
         List<OrderLine> lines = entity.getLines().stream()
                 .map(line -> new OrderLine(line.getProductId(), line.getQuantity(), line.getUnitPrice()))

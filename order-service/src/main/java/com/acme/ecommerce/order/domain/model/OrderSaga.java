@@ -9,42 +9,36 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * La saga de UN pedido: la PARTITURA del director de orquesta. Recuerda en qué paso va y, ante cada noticia,
- * decide el paso siguiente y qué hay que HACER (SagaTransition). No envía nada ni guarda nada: solo decide.
- *
+ * Máquina de estados de la saga de un pedido. Ante cada evento determina el siguiente paso y la acción a
+ * ejecutar, sin realizar operaciones de entrada/salida. Inmutable.
  * <pre>
- *  RESERVING_STOCK --StockReserved--> CHARGING_PAYMENT --PaymentCompleted--> APPROVED   (fin feliz)
- *        |                                   |
- *   StockRejected                       PaymentFailed
- *        v                                   v
- *     REJECTED  <------StockReleased------ RELEASING_STOCK (compensación: devolver el stock)
+ * RESERVING_STOCK --StockReserved--> CHARGING_PAYMENT --PaymentCompleted--> APPROVED
+ *        |                                  |
+ *  StockRejected                      PaymentFailed
+ *        v                                  v
+ *    REJECTED  <-----StockReleased---- RELEASING_STOCK  (compensación)
  * </pre>
- *
- * Ante cada noticia hay TRES respuestas posibles (la misma regla que en Order, bloque 5):
+ * Un evento puede ser:
  * <ul>
- *   <li><b>Esperada</b>: avanza de paso y dice qué hacer.</li>
- *   <li><b>Repetida o tardía</b> (Kafka la entregó otra vez, el participante repitió su respuesta, o llegó
- *       después de un timeout): NONE, no cambia nada.</li>
- *   <li><b>Contradictoria</b> (imposible en este paso): IllegalSagaTransitionException -> DLQ.</li>
+ * <li><b>Esperado</b>: avanza al siguiente paso.</li>
+ * <li><b>Repetido o tardío</b>: no cambia el paso; si es un cobro tardío, se reembolsa.</li>
+ * <li><b>Incompatible</b>: lanza {@code IllegalSagaTransitionException}.</li>
  * </ul>
- * Y una "noticia" más, que no llega por Kafka sino del SERENO (bloque 7): {@link #onTimeout} = "no sé qué pasó".
- * <p>
- * Cada método es un switch EXPRESIÓN sobre el paso: exhaustivo, así que si mañana añades un paso nuevo,
- * no compila hasta que decidas qué hace ese paso con CADA noticia. Inmutable, como Order.
+ * La falta de respuesta se gestiona en {@link #onTimeout}.
  */
 public final class OrderSaga {
 
-    /** Cobrando: cuántas veces pregunta otra vez a Pagos antes de rendirse (rendirse es caro: reembolsos). */
+    /** Reintentos de cobro antes de iniciar la compensación. */
     public static final int MAX_PAYMENT_RETRIES = 3;
-    /** Devolviendo: a partir de cuántas visitas del sereno sin respuesta hay que avisar a un humano. */
+    /** Intentos de liberación sin respuesta a partir de los cuales se emite una alerta. */
     public static final int RELEASE_ALARM_AFTER = 3;
 
     private final UUID orderId;
     private final SagaStep step;
-    private final String rejectionReason;   // por qué terminó (o va a terminar) rechazado; null si no
+    private final String rejectionReason;   // motivo del rechazo; null si no aplica
     private final Instant createdAt;
-    private final Instant updatedAt;        // la última vez que la página "se movió" (o la visitó el sereno)
-    private final int timeouts;             // visitas del sereno EN ESTE PASO (al cambiar de paso vuelve a 0)
+    private final Instant updatedAt;
+    private final int timeouts;             // timeouts acumulados en el paso actual
 
     private OrderSaga(UUID orderId, SagaStep step, String rejectionReason, Instant createdAt, Instant updatedAt,
                       int timeouts) {
@@ -59,7 +53,7 @@ public final class OrderSaga {
         this.timeouts = timeouts;
     }
 
-    /** Arranca la saga de un pedido recién creado: el primer paso es reservar el stock. */
+    /** Inicia la saga: el primer paso es reservar el stock. */
     public static SagaTransition start(UUID orderId, Clock clock) {
         Objects.requireNonNull(clock, "clock must not be null");
         Instant now = clock.instant();
@@ -67,78 +61,67 @@ public final class OrderSaga {
                 SagaAction.RESERVE_STOCK);
     }
 
-    /** Reconstruye una saga guardada (desde la base de datos). No aplica reglas. */
+    /** Reconstruye una saga persistida. */
     public static OrderSaga restore(UUID orderId, SagaStep step, String rejectionReason, Instant createdAt,
                                     Instant updatedAt, int timeouts) {
         return new OrderSaga(orderId, step, rejectionReason, createdAt, updatedAt, timeouts);
     }
 
-    /** Inventario apartó el stock: ahora toca cobrar (el pivote, al final). */
+    /** Stock reservado: se solicita el cobro. */
     public SagaTransition onStockReserved(Clock clock) {
         return switch (step) {
             case RESERVING_STOCK -> moveTo(SagaStep.CHARGING_PAYMENT, null, SagaAction.CHARGE_PAYMENT, clock);
-            // Repetida. O TARDÍA en RELEASING_STOCK (el sereno se rindió antes): el ReleaseStock que ya enviamos
-            // va DETRÁS en la misma partición, así que ese stock se devolverá. Nada que hacer.
+            // Evento repetido o tardío: si ya se envió ReleaseStock, se procesa después en la misma partición.
             case CHARGING_PAYMENT, RELEASING_STOCK, APPROVED, REJECTED -> nothingToDo();
         };
     }
 
-    /** Inventario no pudo reservar (todo o nada): no hay nada que compensar, el pedido se rechaza. */
+    /** Stock no disponible: se rechaza el pedido sin compensación. */
     public SagaTransition onStockRejected(String reason, Clock clock) {
         return switch (step) {
             case RESERVING_STOCK -> moveTo(SagaStep.REJECTED, "stock: " + reason, SagaAction.REJECT_ORDER, clock);
-            // Repetida. O TARDÍA (bloque 7c): el sereno se cansó de esperar y ya pidió devolver el stock; luego llegó
-            // este "no había stock". Inofensivo: no se apartó nada. Antes del sereno esto era imposible.
+            // Evento repetido o posterior al timeout: no se reservó stock.
             case RELEASING_STOCK, REJECTED -> nothingToDo();
-            // Inventario ya había dicho "reservado": decide UNA vez por pedido, así que esto es imposible.
             case CHARGING_PAYMENT, APPROVED -> throw contradiction("StockRejected");
         };
     }
 
-    /** Pagos cobró: fin feliz... o, si llega TARDE, un reembolso (bloque 7d). */
+    /** Cobro completado: se aprueba el pedido o, si llega tras iniciar la compensación, se solicita el reembolso. */
     public SagaTransition onPaymentCompleted(Clock clock) {
         return switch (step) {
             case CHARGING_PAYMENT -> moveTo(SagaStep.APPROVED, null, SagaAction.APPROVE_ORDER, clock);
-            case APPROVED -> nothingToDo();   // repetida
-            // TARDÍA (bloque 7d): el sereno se rindió, el pedido se está rechazando (o ya lo está)... y Pagos SÍ cobró.
-            // El dinero del cliente tiene que volver: REEMBOLSO. La página NO cambia (ni paso, ni visitas, ni hora):
-            // el pedido sigue su camino hacia REJECTED; el reembolso se apunta en OTRO libro (order_refunds).
+            case APPROVED -> nothingToDo();
+            // Cobro tardío: el pedido continúa hacia REJECTED y se solicita el reembolso.
             case RELEASING_STOCK, REJECTED -> new SagaTransition(this, SagaAction.REFUND_PAYMENT);
-            // Aún reservando: NUNCA pedimos cobrar. Dinero cobrado sin pedirlo -> alarma.
             case RESERVING_STOCK -> throw contradiction("PaymentCompleted");
         };
     }
 
-    /** Pagos no pudo cobrar: hay que COMPENSAR lo que sí se hizo (devolver el stock), en orden inverso. */
+    /** Cobro rechazado: se compensa liberando el stock. */
     public SagaTransition onPaymentFailed(String reason, Clock clock) {
         return switch (step) {
             case CHARGING_PAYMENT -> moveTo(SagaStep.RELEASING_STOCK, "payment: " + reason, SagaAction.RELEASE_STOCK, clock);
-            case RELEASING_STOCK, REJECTED -> nothingToDo();   // repetida, o tardía (el sereno ya se había rendido)
+            case RELEASING_STOCK, REJECTED -> nothingToDo();
             case RESERVING_STOCK, APPROVED -> throw contradiction("PaymentFailed");
         };
     }
 
-    /** Inventario devolvió el stock: termina la compensación, el pedido se rechaza. */
+    /** Stock liberado: finaliza la compensación y se rechaza el pedido. */
     public SagaTransition onStockReleased(Clock clock) {
         return switch (step) {
             case RELEASING_STOCK -> moveTo(SagaStep.REJECTED, rejectionReason, SagaAction.REJECT_ORDER, clock);
-            case REJECTED -> nothingToDo();   // repetida
-            // Nunca pedimos liberar en estos pasos: alguien devolvió stock de un pedido vivo (o aprobado).
+            case REJECTED -> nothingToDo();
             case RESERVING_STOCK, CHARGING_PAYMENT, APPROVED -> throw contradiction("StockReleased");
         };
     }
 
     /**
-     * El SERENO encontró esta página parada demasiado tiempo (bloque 7). Un timeout NO significa "falló":
-     * significa "NO SÉ qué pasó". Por eso la respuesta es siempre una acción SEGURA EN LOS DOS MUNDOS
-     * (tanto si el participante hizo su trabajo como si no), gracias a que Inventario y Pagos son idempotentes:
+     * Gestiona la falta de respuesta. Un timeout no implica un fallo, por lo que la acción debe ser segura en ambos
+     * casos; se apoya en la idempotencia de los participantes:
      * <ul>
-     *   <li><b>Reservando</b>: "devuelve" (si apartó, lo devuelve; si no, deja una lápida). Rendirse aquí es barato.</li>
-     *   <li><b>Cobrando</b>: rendirse es CARO (si sí cobró, habrá que reembolsar), así que primero PREGUNTA OTRA VEZ
-     *       (Pagos cobra una sola vez por pedido y repite su respuesta). Tras {@value #MAX_PAYMENT_RETRIES}
-     *       preguntas sin respuesta, se rinde: devuelve el stock.</li>
-     *   <li><b>Devolviendo</b>: una compensación NUNCA se abandona: reenvía "devuelve" (devolver dos veces no hace
-     *       nada). A partir de {@value #RELEASE_ALARM_AFTER} visitas, {@link #needsHumanAttention()}.</li>
+     * <li><b>RESERVING_STOCK</b>: libera el stock.</li>
+     * <li><b>CHARGING_PAYMENT</b>: reintenta el cobro hasta {@value #MAX_PAYMENT_RETRIES} veces y después compensa.</li>
+     * <li><b>RELEASING_STOCK</b>: reenvía la liberación hasta obtener confirmación.</li>
      * </ul>
      */
     public SagaTransition onTimeout(Clock clock) {
@@ -148,33 +131,33 @@ public final class OrderSaga {
                     ? stayAndRepeat(SagaAction.CHARGE_PAYMENT, clock)
                     : moveTo(SagaStep.RELEASING_STOCK, "timeout: payment", SagaAction.RELEASE_STOCK, clock);
             case RELEASING_STOCK -> stayAndRepeat(SagaAction.RELEASE_STOCK, clock);
-            case APPROVED, REJECTED -> nothingToDo();   // terminada mientras el sereno caminaba: nada que hacer
+            case APPROVED, REJECTED -> nothingToDo();
         };
     }
 
-    /** ¿Está abierta y sin moverse desde antes de {@code cutoff}? (lo que busca el sereno) */
+    /** Indica si la saga sigue abierta y sin cambios desde antes de {@code cutoff}. */
     public boolean isStuck(Instant cutoff) {
         Objects.requireNonNull(cutoff, "cutoff must not be null");
         return !isFinished() && updatedAt.isBefore(cutoff);
     }
 
-    /** La compensación no se confirma por más que se repita: algo está roto de verdad, que lo mire una persona. */
+    /** Indica si la compensación requiere intervención manual. */
     public boolean needsHumanAttention() {
         return step == SagaStep.RELEASING_STOCK && timeouts >= RELEASE_ALARM_AFTER;
     }
 
-    /** ¿La saga ya terminó (bien o mal)? */
+    /** Indica si la saga ha finalizado. */
     public boolean isFinished() {
         return step == SagaStep.APPROVED || step == SagaStep.REJECTED;
     }
 
-    /** Cambia de paso: la página "se mueve" y las visitas del sereno vuelven a 0. */
+    /** Avanza de paso y reinicia el contador de timeouts. */
     private SagaTransition moveTo(SagaStep next, String reason, SagaAction action, Clock clock) {
         Objects.requireNonNull(clock, "clock must not be null");
         return new SagaTransition(new OrderSaga(orderId, next, reason, createdAt, clock.instant(), 0), action);
     }
 
-    /** Se queda en el mismo paso y REPITE la orden: el sereno apunta su visita (+1) y la hora (no volverá hasta X). */
+    /** Mantiene el paso actual y repite la acción, incrementando el contador de timeouts. */
     private SagaTransition stayAndRepeat(SagaAction action, Clock clock) {
         Objects.requireNonNull(clock, "clock must not be null");
         return new SagaTransition(new OrderSaga(orderId, step, rejectionReason, createdAt, clock.instant(), timeouts + 1),

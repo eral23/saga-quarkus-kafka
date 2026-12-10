@@ -1,5 +1,5 @@
-# Pide un pase (token) en la recepcion: el Keycloak que "mvn quarkus:dev" enciende en tu maquina.
-# Uso:  $ROSA = .\pase.ps1 rosa rosa        (usuario y clave)
+# Obtiene un token del Keycloak local que inicia "mvn quarkus:dev".
+# Uso:  $ROSA = .\pase.ps1 rosa rosa
 param(
     [Parameter(Mandatory = $true)] [string] $Usuario,
     [Parameter(Mandatory = $true)] [string] $Clave

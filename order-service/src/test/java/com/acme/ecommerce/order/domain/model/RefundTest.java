@@ -14,11 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** La página del LIBRO DE DEVOLUCIONES (bloque 7d), sin base de datos ni Kafka: solo las reglas. */
+/** Pruebas unitarias de las reglas de reembolso. */
 class RefundTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-07T10:00:00Z"), ZoneOffset.UTC);
-    /** 20 minutos después: el sereno encuentra la página parada. */
     private static final Clock LATER = Clock.fixed(Instant.parse("2026-12-07T10:20:00Z"), ZoneOffset.UTC);
 
     private static final UUID ORDER_ID = UUID.randomUUID();
@@ -52,7 +51,6 @@ class RefundTest {
     void aRepeatedPaymentRefunded_changesNothing() {
         Refund done = Refund.open(ORDER_ID, PAYMENT_ID, REASON, CLOCK).markDone(PAYMENT_ID, CLOCK);
 
-        // Pagos repite su respuesta (p. ej. contestó también al reenvío del sereno).
         assertSame(done, done.markDone(PAYMENT_ID, LATER));
     }
 
@@ -91,7 +89,7 @@ class RefundTest {
 
     @Test
     void isStuck_onlyForPendingPages_thatHaveNotMovedSinceTheCutoff() {
-        Refund pending = Refund.open(ORDER_ID, PAYMENT_ID, REASON, CLOCK);   // se movió a las 10:00
+        Refund pending = Refund.open(ORDER_ID, PAYMENT_ID, REASON, CLOCK);
         Refund done = pending.markDone(PAYMENT_ID, CLOCK);
 
         assertTrue(pending.isStuck(Instant.parse("2026-12-07T10:00:01Z")));

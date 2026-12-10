@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PaymentTest {
 
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC);
-    /** Bloque 7d: cuando llega el "reembolsa" (el cobro fue a las 10:00). */
     private static final Clock REFUND_CLOCK = Clock.fixed(Instant.parse("2026-11-20T10:30:00Z"), ZoneOffset.UTC);
     private static final BigDecimal LIMIT = new BigDecimal("5000");
 
@@ -34,14 +33,14 @@ class PaymentTest {
         assertEquals(orderId, payment.getOrderId());
         assertEquals(PaymentStatus.COMPLETED, payment.getStatus());
         assertEquals(Optional.empty(), payment.getDeclineReason());
-        assertEquals(0, new BigDecimal("115.30").compareTo(payment.getAmount()));   // compareTo, ¡no equals!
+        assertEquals(0, new BigDecimal("115.30").compareTo(payment.getAmount()));   // compareTo ignora la escala
         assertEquals("PEN", payment.getCurrency().getCurrencyCode());
         assertEquals(FIXED_CLOCK.instant(), payment.getCreatedAt());
     }
 
     @Test
     void charge_overTheLimit_isDeclined_withoutAnException() {
-        // Un "no" del negocio NO es una excepción: devuelve un Payment FAILED con su motivo.
+        // Un rechazo de negocio no lanza una excepción.
         Payment payment = Payment.charge(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("5000.0001"), "PEN",
                 LIMIT, FIXED_CLOCK);
 
@@ -52,7 +51,7 @@ class PaymentTest {
 
     @Test
     void charge_exactlyTheLimit_isCompleted() {
-        // 5000.0000 vs 5000: con equals serían "distintos" (otra escala); con compareTo son iguales -> se cobra.
+        // El límite se compara sin tener en cuenta la escala.
         Payment payment = Payment.charge(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("5000.0000"), "PEN",
                 LIMIT, FIXED_CLOCK);
 
@@ -73,12 +72,12 @@ class PaymentTest {
 
     @Test
     void brokenDataWins_evenOverTheLimit() {
-        // Moneda imposible Y por encima del límite: primero se miran los datos -> excepción (DLQ), no un FAILED.
+        // La validación de los datos precede a la regla de negocio.
         assertThrows(InvalidPaymentException.class,
                 () -> Payment.charge(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("9999"), "XYZ", LIMIT, FIXED_CLOCK));
     }
 
-    // ---------------------------------------------------------------- bloque 7d: el reembolso
+    // ---------------- Reembolsos ----------------
 
     @Test
     void refund_aCompletedPayment_givesTheMoneyBack() {
@@ -110,7 +109,6 @@ class PaymentTest {
 
     @Test
     void refund_aFailedPayment_isAContradiction() {
-        // Nunca anunciamos "cobrado" para un FAILED: nadie debería pedir devolverlo.
         Payment declined = Payment.charge(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("6000.0000"), "PEN",
                 LIMIT, FIXED_CLOCK);
 

@@ -2,10 +2,7 @@ package com.acme.ecommerce.order.domain.exception;
 
 import java.util.UUID;
 
-/**
- * Otro clic, EXACTAMENTE a la vez, ya guardó un pedido con este mismo "número de cheque".
- * No es un error de nadie: basta con volver a intentarlo, y esta vez el pedido YA se encuentra.
- */
+/** Se lanza cuando una petición concurrente ya registró un pedido con la misma clave de idempotencia. */
 public class DuplicatePurchaseException extends RuntimeException {
 
     public DuplicatePurchaseException(UUID idempotencyKey, Throwable cause) {

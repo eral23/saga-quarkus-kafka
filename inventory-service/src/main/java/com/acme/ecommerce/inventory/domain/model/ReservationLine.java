@@ -2,10 +2,7 @@ package com.acme.ecommerce.inventory.domain.model;
 
 import com.acme.ecommerce.inventory.domain.exception.InvalidReservationException;
 
-/**
- * Un producto y cuántas unidades reservar. El constructor compacto vigila que los datos sean POSIBLES
- * (defensa en profundidad: Kafka no pasa por ningún filtro de contrato como el de OpenAPI).
- */
+/** Producto y cantidad a reservar. Valida sus datos al construirse. */
 public record ReservationLine(String productId, int quantity) {
 
     public ReservationLine {

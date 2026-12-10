@@ -15,16 +15,11 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Lo único que sabe de Kafka: coge un evento de la bandeja de salida y lo envía.
- * DIFERENCIA con Pagos: aquí hay UN solo canal (y un solo topic, inventory-events) para los TRES tipos,
- * porque las respuestas de un mismo pedido necesitan llegar EN ORDEN (StockReserved antes que StockReleased).
- * Por eso el emisor es de SpecificRecord (la "madre" de todas las clases generadas por Avro), no de un tipo concreto.
- */
+/** Envía a Kafka los eventos del Outbox. Todos comparten topic para conservar el orden por pedido. */
 @ApplicationScoped
 public class KafkaEventSender {
 
-    /** Máximo que esperamos la confirmación de Kafka antes de rendirnos. */
+    /** Tiempo máximo de espera de la confirmación de Kafka. */
     private static final long SEND_TIMEOUT_SECONDS = 10;
 
     private final Emitter<Record<String, SpecificRecord>> inventoryEventsEmitter;
@@ -33,10 +28,7 @@ public class KafkaEventSender {
         this.inventoryEventsEmitter = inventoryEventsEmitter;
     }
 
-    /**
-     * Envía UN evento y ESPERA (bloqueando este worker thread) a que Kafka confirme (acks=all).
-     * Si Kafka no confirma a tiempo, lanza una RuntimeException.
-     */
+    /** Envía un evento y espera la confirmación de Kafka. Lanza una excepción si no se recibe a tiempo. */
     public void send(String eventType, String key, byte[] payload) {
         SpecificRecord event = decode(eventType, payload);
         inventoryEventsEmitter.send(Record.of(key, event))
@@ -45,7 +37,7 @@ public class KafkaEventSender {
                 .join();
     }
 
-    /** fromByteBuffer() lo generó Avro: el camino inverso de toByteBuffer(). Cada tipo tiene el suyo. */
+    /** Deserializa un evento Avro según su tipo. */
     private static SpecificRecord decode(String eventType, byte[] payload) {
         ByteBuffer bytes = ByteBuffer.wrap(payload);
         try {

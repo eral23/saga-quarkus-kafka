@@ -17,7 +17,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-/** La ALARMA (mejora 3): si un mensaje cae en la cesta (la DLQ), el equipo recibe un correo. */
+/** Verifica que un mensaje en la DLQ genera una alerta por correo. */
 @QuarkusTest
 class DeadLetterAlarmTest {
 
@@ -29,7 +29,7 @@ class DeadLetterAlarmTest {
 
     @Test
     void aMessageInTheDlq_sendsAnEmailToTheTeam() {
-        PaymentRefunded broken = aRefundInAnUnknownCurrency();    // moneda "XYZ": imposible de procesar
+        PaymentRefunded broken = aRefundInAnUnknownCurrency();    // moneda no válida
 
         pagos.send(broken);
 
@@ -38,9 +38,9 @@ class DeadLetterAlarmTest {
         assertTrue(alarm.getText().contains("unknown currency XYZ"), "el texto dice por qué");
     }
 
-    // ----------------------------------------------------------------- ayudantes (ya hechos)
+    // ---------------- Métodos auxiliares ----------------
 
-    /** Espera (hasta 20 s) a que el equipo reciba un correo que hable de ESE pedido. */
+    /** Espera a recibir la alerta correspondiente al pedido. */
     private Mail waitForTheAlarmAbout(UUID orderId) {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(20));
         while (Instant.now().isBefore(deadline)) {

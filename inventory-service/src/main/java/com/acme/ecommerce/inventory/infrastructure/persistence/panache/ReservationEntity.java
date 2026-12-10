@@ -27,7 +27,7 @@ public class ReservationEntity {
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
-    /** UNIQUE en la base de datos (uk_stock_reservations_order): una reserva por pedido, como mucho. */
+    /** Restricción UNIQUE: una reserva por pedido. */
     @Column(name = "order_id", nullable = false, updatable = false)
     private UUID orderId;
 
@@ -35,7 +35,7 @@ public class ReservationEntity {
     @Column(name = "status", nullable = false, length = 20)
     private ReservationStatus status;
 
-    /** Solo en las REJECTED (la base de datos lo vigila con ck_stock_reservations_rejection). */
+    /** Solo en reservas REJECTED. */
     @Enumerated(EnumType.STRING)
     @Column(name = "rejection_reason", updatable = false, length = 50)
     private RejectionReason rejectionReason;
@@ -49,10 +49,7 @@ public class ReservationEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /**
-     * Las líneas viven en su propia tabla, pero no son entidades: @ElementCollection.
-     * Son el "ticket del guardarropa": lo que hay que devolver al estante si llega ReleaseStock.
-     */
+    /** Líneas reservadas, necesarias para liberar el stock. */
     @ElementCollection
     @CollectionTable(name = "stock_reservation_lines", joinColumns = @JoinColumn(name = "reservation_id"))
     @OrderBy("productId")
@@ -75,7 +72,7 @@ public class ReservationEntity {
         this.lines.addAll(lines);
     }
 
-    /** Dirty checking: el UPDATE se hace en el COMMIT. Las líneas no cambian nunca. */
+    /** Actualiza el estado de la reserva. */
     public void updateStatus(ReservationStatus status, Instant updatedAt) {
         this.status = status;
         this.updatedAt = updatedAt;

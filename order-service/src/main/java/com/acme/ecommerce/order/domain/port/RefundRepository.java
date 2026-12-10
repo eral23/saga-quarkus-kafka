@@ -7,17 +7,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Puerto de salida (Hexagonal): el LIBRO DE DEVOLUCIONES de Ana (una página por pedido). */
+/** Puerto de salida para la persistencia de los reembolsos. */
 public interface RefundRepository {
 
     Optional<Refund> findByOrderId(UUID orderId);
 
-    /** Crea la página o, si ya existe, guarda su nuevo estado. */
+    /** Crea o actualiza el reembolso. */
     void save(Refund refund);
 
-    /**
-     * Lo que pregunta el SERENO en este libro: los reembolsos PENDING que no se mueven desde antes de {@code cutoff},
-     * los más antiguos primero, como mucho {@code limit}. (En PostgreSQL usa el índice parcial de V7.)
-     */
+    /** Reembolsos pendientes sin cambios desde antes de {@code cutoff}, ordenados por antigüedad. */
     List<Refund> findStuck(Instant cutoff, int limit);
 }

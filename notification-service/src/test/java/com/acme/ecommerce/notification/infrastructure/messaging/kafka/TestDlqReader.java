@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** SOLO para tests: lee la DLQ de Notificaciones y guarda lo que llega, para que los tests lo comprueben. */
+/** Lee la DLQ de notification-service durante las pruebas. */
 @ApplicationScoped
 public class TestDlqReader {
 
@@ -27,7 +27,7 @@ public class TestDlqReader {
         }
     }
 
-    /** El PaymentRefunded de la DLQ con ese eventId. */
+    /** Busca un mensaje por su eventId. */
     public Optional<ConsumerRecord<String, PaymentRefunded>> findByEventId(UUID eventId) {
         return received.stream().filter(r -> eventId.equals(r.value().getEventId())).findFirst();
     }

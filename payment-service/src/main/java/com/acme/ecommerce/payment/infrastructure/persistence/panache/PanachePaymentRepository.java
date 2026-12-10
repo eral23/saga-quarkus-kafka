@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Adaptador de salida (Hexagonal): implementa el puerto PaymentRepository con Panache. */
+/** Implementación de {@link PaymentRepository} con Panache. */
 @ApplicationScoped
 public class PanachePaymentRepository implements PaymentRepository {
 
@@ -19,10 +19,7 @@ public class PanachePaymentRepository implements PaymentRepository {
         this.entities = entities;
     }
 
-    /**
-     * Cobro NUEVO -> INSERT. Cobro que YA existe (bloque 7d: un reembolso) -> solo cambia su estado y la fecha
-     * de devolución; el resto de un cobro no cambia nunca. Antes del 7d, aquí solo había un persist (INSERT).
-     */
+    /** Inserta un cobro nuevo o actualiza el estado de uno existente. */
     @Override
     public void save(Payment payment) {
         Objects.requireNonNull(payment, "payment must not be null");

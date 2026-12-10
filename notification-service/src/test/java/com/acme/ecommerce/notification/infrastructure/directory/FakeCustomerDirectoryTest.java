@@ -7,7 +7,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Test puro (sin Quarkus): el directorio falso y su "todos a esta dirección" del laboratorio (bloque 7e-7). */
+/** Pruebas unitarias del directorio de clientes simulado. */
 class FakeCustomerDirectoryTest {
 
     private final UUID customerId = UUID.randomUUID();

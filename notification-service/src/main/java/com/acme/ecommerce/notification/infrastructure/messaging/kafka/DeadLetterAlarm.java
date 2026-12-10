@@ -13,8 +13,8 @@ import org.jboss.logging.Logger;
 import java.nio.charset.StandardCharsets;
 
 /**
- * La ALARMA (mejora 3): vigila las cestas (las DLQ) de TODOS los servicios. Si cae un mensaje, avisa al equipo.
- * No abre el mensaje (por eso byte[]): le basta con la etiqueta que le pegó quien lo apartó (las cabeceras dead-letter-*).
+ * Envía una alerta por correo cuando llega un mensaje a cualquier DLQ.
+ * Solo lee las cabeceras, por lo que no necesita deserializar el contenido.
  */
 @ApplicationScoped
 public class DeadLetterAlarm {
@@ -32,17 +32,15 @@ public class DeadLetterAlarm {
     @Incoming("dead-letters-in")
     @Blocking
     public void onDeadLetter(ConsumerRecord<byte[], byte[]> record) {
-        String dlq = record.topic();                              // en qué cesta cayó
-        String reason = header(record, "dead-letter-reason");     // por qué no se pudo procesar
-        String key = text(record.key());                          // de qué pedido es
+        String dlq = record.topic();
+        String reason = header(record, "dead-letter-reason");
+        String key = text(record.key());
 
         LOG.errorf("A message fell into %s: key=%s reason=%s", dlq, key, reason);
 
         sender.send(new Email(team, "Mensaje en "+ dlq, "Motivo: "+ reason));
 
     }
-
-    // ----------------------------------------------------------------- ayudantes (ya hechos)
 
     private static String header(ConsumerRecord<?, ?> record, String name) {
         Header header = record.headers().lastHeader(name);

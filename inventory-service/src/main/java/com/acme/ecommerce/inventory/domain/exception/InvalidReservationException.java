@@ -1,9 +1,8 @@
 package com.acme.ecommerce.inventory.domain.exception;
 
 /**
- * La petición de reserva es IMPOSIBLE (sin líneas, cantidad 0 o negativa, producto en blanco...).
- * Es un fallo PERMANENTE: reintentar no sirve, el mensaje está roto -> irá a la DLQ.
- * OJO: "no hay stock" NO es esto. Eso es un "no" del negocio (Reservation REJECTED + StockRejected).
+ * Solicitud de reserva no válida. Es un fallo permanente: se envía a la DLQ.
+ * La falta de stock no es un error: produce una reserva REJECTED.
  */
 public class InvalidReservationException extends RuntimeException {
 

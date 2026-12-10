@@ -5,7 +5,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.UUID;
 
-/** El "almacenero" de Panache: sabe guardar y buscar RefundEntity. */
+/** Repositorio Panache de {@link RefundEntity}. */
 @ApplicationScoped
 public class RefundEntityRepository implements PanacheRepositoryBase<RefundEntity, UUID> {
 }

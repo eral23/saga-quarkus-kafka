@@ -16,7 +16,6 @@ inventory-service es **dueño de todos** estos contratos:
   (Reserve → Release, Reserved → Released) van en el mismo topic con key = `orderId`.
   En el Schema Registry, cada tipo tiene su propio contrato (`TopicRecordIdStrategy`):
   `<topic>-<Tipo>`, p. ej. `inventory-commands-ReserveStock`, y cada uno evoluciona con su propia regla FULL.
-- Los **originales** se editan aquí, y después se copian a quien los usa (hoy: `order-service/src/main/avro/`,
-  el orquestador de la saga).
+- Los **originales** se editan aquí, y después se copian a `order-service/src/main/avro/`, el orquestador de la saga.
 - Quien garantiza que la copia y el original son compatibles es el **Schema Registry** (regla FULL).
 - Quarkus genera las clases Java desde estos archivos (ver las opciones `avro.codegen.*` en el `pom.xml`).

@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** SOLO para tests: lee las DLQs de Order Service y guarda lo que llega, para que los tests lo comprueben. */
+/** Lee las DLQ de order-service durante las pruebas. */
 @ApplicationScoped
 public class TestDlqReader {
 
@@ -41,7 +41,6 @@ public class TestDlqReader {
         }
     }
 
-    /** Bloque 6e: la DLQ de las respuestas de Inventario (varios tipos, en Avro). */
     @Incoming("test-inventory-events-dlq-in")
     public void onInventoryDeadLetter(ConsumerRecord<String, SpecificRecord> record) {
         if (record.value() != null) {
@@ -51,7 +50,6 @@ public class TestDlqReader {
         }
     }
 
-    /** Bloque 7d: la DLQ de los PaymentRefunded que Order Service no pudo aceptar. */
     @Incoming("test-payment-refunded-dlq-in")
     public void onRefundedDeadLetter(ConsumerRecord<String, PaymentRefunded> record) {
         if (record.value() != null) {

@@ -18,17 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/**
- * El SERENO (bloque 7): cada poco hojea la libreta de Ana buscando páginas ABIERTAS que llevan demasiado
- * tiempo sin moverse (una respuesta que no llega: la orden acabó en la DLQ de un participante, un servicio
- * caído durante días...) y le pasa cada una a Ana (OrderSagaOrchestrator.onTimeout), que decide con la regla
- * "timeout = NO SÉ -> acción segura en los dos mundos".
- * <p>
- * Es un ADAPTADOR DE ENTRADA, como un consumidor de Kafka o un endpoint REST: solo que lo despierta el RELOJ.
- * <p>
- * Bloque 7d: en cada ronda hojea DOS libretas con las mismas reglas: la de sagas (order_sagas) y el libro de
- * devoluciones (order_refunds, los reembolsos PENDING que Pagos aún no ha confirmado).
- */
+/** Supervisa periódicamente las sagas y los reembolsos sin respuesta y delega su gestión en el orquestador. */
 @ApplicationScoped
 public class SagaWatchman {
 
@@ -53,24 +43,24 @@ public class SagaWatchman {
         this.batchSize = batchSize;
     }
 
-    /** SKIP: si la ronda anterior aún no terminó, esta se salta (nunca dos serenos a la vez en esta instancia). */
+    /** Si la ejecución anterior sigue en curso, se omite. */
     @Scheduled(every = "${order.saga.watchman.interval}", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void scheduledRound() {
         patrol(clock.instant());
     }
 
     /**
-     * Una ronda, como si ahora fuera {@code now}. Pública para los tests: así simulan "han pasado 16 minutos"
-     * sin esperarlos. Devuelve cuántas páginas paradas encontró, sumando las dos libretas.
+     * Procesa los elementos detenidos, tomando {@code now} como referencia, y devuelve cuántos encontró.
+     * Es público para poder simular el paso del tiempo en las pruebas.
      */
     public int patrol(Instant now) {
         Instant cutoff = now.minus(timeout);
-        // 1) Las DOS listas (solo nombres), cada una en una transacción corta de solo lectura.
+        // Las consultas se ejecutan en transacciones cortas e independientes.
         List<UUID> stuckSagas = QuarkusTransaction.requiringNew().call(() ->
                 sagas.findStuck(cutoff, batchSize).stream().map(OrderSaga::getOrderId).toList());
         List<UUID> stuckRefunds = QuarkusTransaction.requiringNew().call(() ->
                 refunds.findStuck(cutoff, batchSize).stream().map(Refund::getOrderId).toList());
-        // 2) Cada página en SU transacción (dentro de Ana): si una falla, las demás siguen.
+        // Cada elemento se procesa en su propia transacción.
         visitEach("saga", stuckSagas, orderId -> orchestrator.onTimeout(orderId, cutoff));
         visitEach("refund", stuckRefunds, orderId -> orchestrator.onRefundTimeout(orderId, cutoff));
         if (!stuckSagas.isEmpty() || !stuckRefunds.isEmpty()) {
@@ -80,13 +70,13 @@ public class SagaWatchman {
         return stuckSagas.size() + stuckRefunds.size();
     }
 
-    /** El mismo bucle para las dos libretas: una visita rota no para la ronda (la página envenenada). */
+    /** Un error en un elemento no interrumpe el procesamiento del resto. */
     private void visitEach(String notebook, List<UUID> stuck, Consumer<UUID> visit) {
         for (UUID orderId : stuck) {
             try {
                 visit.accept(orderId);
             } catch (RuntimeException e) {
-                // P. ej. la respuesta llegó justo a la vez (@Version): nada se guardó, la próxima ronda lo verá.
+                // Por ejemplo, un conflicto de bloqueo optimista: se reintentará en la siguiente ejecución.
                 LOG.warnf("Watchman could not handle the %s of orderId=%s, it will look again next round: %s",
                         notebook, orderId, e.getMessage());
             }

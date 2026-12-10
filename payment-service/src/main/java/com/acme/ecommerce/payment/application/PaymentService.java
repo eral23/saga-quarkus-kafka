@@ -14,9 +14,7 @@ import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Servicio de aplicación (casos de uso) de Pagos. No conoce Kafka, Avro ni JPA.
- */
+/** Casos de uso de pagos. No depende de Kafka, Avro ni JPA. */
 @ApplicationScoped
 public class PaymentService {
 
@@ -27,10 +25,7 @@ public class PaymentService {
     private final Clock clock;
     private final BigDecimal maxAmountPerPayment;
 
-    /**
-     * El límite llega de la configuración (payment.max-amount-per-payment) y se lo PASAMOS al dominio:
-     * Payment decide con él, pero no sabe de dónde sale (no conoce application.properties).
-     */
+    /** El importe máximo por cobro se obtiene de la configuración. */
     public PaymentService(PaymentRepository paymentRepository, PaymentEventPublisher eventPublisher, Clock clock,
                           @ConfigProperty(name = "payment.max-amount-per-payment") BigDecimal maxAmountPerPayment) {
         this.paymentRepository = paymentRepository;
@@ -39,17 +34,12 @@ public class PaymentService {
         this.maxAmountPerPayment = maxAmountPerPayment;
     }
 
-    /** Todo o nada. Si ya hay una transacción (la del consumidor), se une a ella. */
+    /** Cobra un pedido. Si ya hay una transacción activa, se une a ella. */
     @Transactional
     public void chargeOrder(ChargeOrderCommand command) {
-        // (Si el cobro ya existe y está REFUNDED, el "repetir la respuesta" de abajo anuncia PaymentRefunded: la verdad.)
         Objects.requireNonNull(command, "command must not be null");
 
-        // Segunda defensa (regla de negocio, 💺 el asiento ocupado): un pedido se intenta cobrar UNA sola vez,
-        // aunque llegue OTRO comando (otro commandId) para el mismo pedido.
-        // (Un cobro RECHAZADO también cuenta: no lo reintentamos por nuestra cuenta.)
-        // No cobramos otra vez, pero REPETIMOS la respuesta (bloque 6d): si el orquestador vuelve a preguntar,
-        // lo más probable es que no le llegara la primera. Hasta el 6d, aquí solo había un "return".
+        // Cada pedido se cobra una sola vez. Si ya existe un cobro, se vuelve a publicar su resultado.
         Optional<Payment> existing = paymentRepository.findByOrderId(command.orderId());
         if (existing.isPresent()) {
             Payment payment = existing.get();
@@ -61,10 +51,10 @@ public class PaymentService {
 
         Payment payment = Payment.charge(command.orderId(), command.customerId(), command.amount(), command.currency(),
                 maxAmountPerPayment, clock);
-        // Se guarda SIEMPRE, también si es FAILED: el rechazo es un hecho del negocio y debe quedar registrado.
+        // Los cobros rechazados también se registran.
         paymentRepository.save(payment);
 
-        // Anuncia el resultado DENTRO de esta transacción (Outbox): o se guardan el pago y su evento, o ninguno.
+        // El evento se guarda en la misma transacción (Outbox).
         announce(payment);
         if (payment.isCompleted()) {
             LOG.infof("Payment completed paymentId=%s orderId=%s amount=%s %s",
@@ -76,22 +66,17 @@ public class PaymentService {
         }
     }
 
-    /**
-     * Devuelve el dinero de un pedido: la compensación de un cobro que llegó TARDE (bloque 7d). Todo o nada.
-     * Si ya estaba devuelto, NO lo devuelve otra vez, pero REPITE la respuesta (igual que el cobro, bloque 6d).
-     * Un reembolso imposible (nunca se cobró, otro paymentId...) lanza IllegalRefundException -> DLQ.
-     */
+    /** Reembolsa un cobro. Es idempotente: si ya estaba reembolsado, vuelve a publicar el resultado. */
     @Transactional
     public void refundOrder(RefundOrderCommand command) {
         Objects.requireNonNull(command, "command must not be null");
 
-        // Por la fila de la partición, el "cobra" SIEMPRE llega antes que su "reembolsa": si no hay cobro, es imposible.
         Payment payment = paymentRepository.findByOrderId(command.orderId())
                 .orElseThrow(() -> new IllegalRefundException("order " + command.orderId()
                         + " was never charged: there is nothing to refund"));
 
         boolean alreadyRefunded = payment.isRefunded();
-        Payment refunded = payment.refund(command.paymentId(), clock);   // el recibo decide (y puede decir "imposible")
+        Payment refunded = payment.refund(command.paymentId(), clock);
          if (alreadyRefunded) {
             LOG.warnf("Payment already refunded, not refunding again; repeating the answer paymentId=%s orderId=%s",
                     payment.getId(), command.orderId());
@@ -102,16 +87,10 @@ public class PaymentService {
                     refunded.getCurrency().getCurrencyCode(), command.reason());
         }
 
-        // DENTRO de esta transacción (Outbox): o se guardan el REFUNDED y su anuncio, o ninguno.
         announce(refunded);
     }
 
-    /**
-     * Responde con la VERDAD guardada, según DÓNDE ESTÁ EL DINERO.
-     * Switch EXPRESIÓN (devuelve "qué anunciar"): exhaustivo, así que si mañana alguien añade un estado
-     * nuevo a PaymentStatus, esto NO COMPILA hasta que decida qué se anuncia. (Hasta el bloque 7d era un
-     * if/else "cobrado o fallido": con REFUNDED, el else habría anunciado un reembolso como PaymentFailed.)
-     */
+    /** Publica el evento correspondiente al estado del pago. */
     private void announce(Payment payment) {
         Runnable announcement = switch (payment.getStatus()) {
             case COMPLETED -> () -> eventPublisher.publishPaymentCompleted(payment);

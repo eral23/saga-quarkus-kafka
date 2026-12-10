@@ -8,7 +8,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Una línea de la "libreta" del Inbox: "este commandId ya lo cumplí". */
+/** Registro de un comando ya procesado (patrón Inbox). */
 @Entity
 @Table(name = "processed_commands")
 public class ProcessedCommandEntity {

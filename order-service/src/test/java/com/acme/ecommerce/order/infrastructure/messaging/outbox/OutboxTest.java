@@ -40,12 +40,12 @@ class OutboxTest {
         Order order = orderService.createOrder(new CreateOrderCommand(UUID.randomUUID(), "PEN",
                 List.of(new CreateOrderCommand.Line("SKU-1001", 2, new BigDecimal("49.90")))));
 
-        // 1) El evento está en la bandeja de salida, guardado junto con el pedido.
+        // 1) El evento se guarda junto con el pedido.
         OutboxEventEntity stored = findEventOf(order.getId());
         assertEquals(EventTypes.ORDER_CREATED, stored.getEventType());
         assertEquals("Order", stored.getAggregateType());
 
-        // 2) El cartero lo envía a Kafka (en segundo plano) y lo marca como entregado.
+        // 2) El relay lo publica en Kafka.
         Instant publishedAt = waitUntilPublished(order.getId(), Duration.ofSeconds(15));
         assertNotNull(publishedAt, "the relay should have sent the event to Kafka and marked it as published");
     }
@@ -55,11 +55,11 @@ class OutboxTest {
         Order order = Order.create(UUID.randomUUID(), "PEN",
                 List.of(new OrderLine("SKU-1", 1, new BigDecimal("10.00"))), Clock.systemUTC());
 
-        // MANDATORY: sin la transacción del caso de uso, el Outbox se niega a guardar el evento.
+        // Sin transacción activa debe fallar.
         assertThrows(TransactionalException.class, () -> eventPublisher.publishOrderCreated(order));
     }
 
-    /** Desde el bloque 6e, el pedido deja DOS notas en la bandeja: OrderCreated y el comando ReserveStock. */
+    /** Evento OrderCreated del pedido. */
     private OutboxEventEntity findEventOf(UUID orderId) {
         return QuarkusTransaction.requiringNew().call(() ->
                 outbox.find("aggregateId = ?1 and eventType = ?2", orderId, EventTypes.ORDER_CREATED).singleResult());

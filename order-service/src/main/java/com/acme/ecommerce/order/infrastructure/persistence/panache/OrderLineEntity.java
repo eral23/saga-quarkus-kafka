@@ -39,7 +39,7 @@ public class OrderLineEntity {
     @Column(name = "unit_price", nullable = false, updatable = false, precision = 19, scale = 4)
     private BigDecimal unitPrice;
 
-    /** Exigido por JPA. */
+    /** Requerido por JPA. */
     protected OrderLineEntity() {
     }
 
@@ -49,7 +49,7 @@ public class OrderLineEntity {
         this.unitPrice = unitPrice;
     }
 
-    /** Solo lo llama {@link OrderEntity#addLine(OrderLineEntity)}: por eso no es público. */
+    /** Uso interno de {@link OrderEntity#addLine(OrderLineEntity)}. */
     void setOrder(OrderEntity order) {
         this.order = order;
     }

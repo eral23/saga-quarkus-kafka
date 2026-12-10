@@ -13,10 +13,7 @@ import org.jboss.logging.Logger;
 import java.time.Clock;
 import java.util.UUID;
 
-/**
- * Procesa UNA respuesta de Inventario dentro de UNA transacción: Inbox + avisar al director + apuntar.
- * El sello del Inbox, el nuevo paso de la saga y el siguiente comando (Outbox) se guardan JUNTOS.
- */
+/** Procesa un evento de inventory-service en una única transacción: Inbox, saga y Outbox. */
 @ApplicationScoped
 public class InventoryEventsHandler {
 
@@ -46,7 +43,6 @@ public class InventoryEventsHandler {
         if (isDuplicate(event.getEventId(), EventTypes.STOCK_REJECTED, event.getOrderId())) {
             return;
         }
-        // reason para el código (se guarda en la saga); detail para las personas (solo al log).
         LOG.infof("Stock rejected for orderId=%s reason=%s detail=%s", event.getOrderId(), event.getReason(), event.getDetail());
         saga.onStockRejected(event.getOrderId(), event.getReason().name());
         inbox.markProcessed(event.getEventId(), EventTypes.STOCK_REJECTED, clock.instant());
@@ -61,7 +57,7 @@ public class InventoryEventsHandler {
         inbox.markProcessed(event.getEventId(), EventTypes.STOCK_RELEASED, clock.instant());
     }
 
-    /** Primera defensa (Inbox, 🎟️): ¿ya procesé ESTE mensaje (mismo eventId)? La segunda es la saga (💺). */
+    /** Comprueba en el Inbox si el evento ya fue procesado. */
     private boolean isDuplicate(UUID eventId, String eventType, UUID orderId) {
         if (inbox.alreadyProcessed(eventId)) {
             LOG.infof("Duplicate %s ignored eventId=%s orderId=%s", eventType, eventId, orderId);

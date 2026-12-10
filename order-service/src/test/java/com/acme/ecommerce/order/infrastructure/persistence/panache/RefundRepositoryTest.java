@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** El archivero del LIBRO DE DEVOLUCIONES (bloque 7d) con PostgreSQL de verdad: V7, la consulta y el orden. */
+/** Pruebas de persistencia de los reembolsos con PostgreSQL. */
 @QuarkusTest
 class RefundRepositoryTest {
 
@@ -80,7 +80,7 @@ class RefundRepositoryTest {
             refunds.save(Refund.open(done, donePayment, REASON, clock).markDone(donePayment, clock));
         });
 
-        // "Dentro de una hora": todo lo que esté PENDING ahora estará parado.
+        // Con un corte futuro, todo reembolso pendiente se considera detenido.
         Instant inOneHour = clock.instant().plusSeconds(3600);
         List<Refund> stuck = QuarkusTransaction.requiringNew().call(() -> refunds.findStuck(inOneHour, 1000));
         List<UUID> ids = stuck.stream().map(Refund::getOrderId).toList();
@@ -92,7 +92,7 @@ class RefundRepositoryTest {
             assertFalse(stuck.get(i).getUpdatedAt().isBefore(stuck.get(i - 1).getUpdatedAt()), "oldest first");
         }
 
-        // Con un corte en el PASADO, el nuestro (recién abierto) no está parado.
+        // Con un corte pasado, el reembolso recién creado no lo está.
         Instant aMinuteAgo = clock.instant().minusSeconds(60);
         List<UUID> notYet = QuarkusTransaction.requiringNew().call(() ->
                 refunds.findStuck(aMinuteAgo, 1000).stream().map(Refund::getOrderId).toList());

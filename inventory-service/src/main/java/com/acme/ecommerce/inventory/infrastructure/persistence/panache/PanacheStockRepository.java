@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-/** Adaptador de salida (Hexagonal): implementa el puerto StockRepository con Panache. */
+/** Implementación de {@link StockRepository} con Panache. */
 @ApplicationScoped
 public class PanacheStockRepository implements StockRepository {
 
@@ -25,7 +25,7 @@ public class PanacheStockRepository implements StockRepository {
         if (productIds.isEmpty()) {
             return Map.of();
         }
-        // UNA sola consulta para todos los productos (no una por línea: evitamos el N+1).
+        // Una única consulta para evitar el problema N+1.
         return entities.list("productId in ?1", productIds).stream()
                 .collect(Collectors.toMap(StockItemEntity::getProductId,
                         entity -> new StockItem(entity.getProductId(), entity.getAvailable())));
@@ -34,8 +34,7 @@ public class PanacheStockRepository implements StockRepository {
     @Override
     public void save(StockItem stockItem) {
         Objects.requireNonNull(stockItem, "stockItem must not be null");
-        // findById no vuelve a la base de datos: la entidad ya está en la caché de ESTA transacción
-        // (la leyó findByProductIds), con la version que se leyó entonces.
+        // La entidad ya está en el contexto de persistencia de la transacción.
         StockItemEntity entity = entities.findByIdOptional(stockItem.getProductId())
                 .orElseThrow(() -> new IllegalStateException("Unknown product " + stockItem.getProductId()));
         entity.updateAvailable(stockItem.getAvailable());

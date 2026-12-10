@@ -2,10 +2,7 @@ package com.acme.ecommerce.notification.domain.exception;
 
 import java.util.UUID;
 
-/**
- * Los datos de la noticia son imposibles (moneda inexistente, importe no positivo, decimales de más...).
- * Fallo PERMANENTE: reintentar no sirve, fallaría igual siempre -> abortOn -> DLQ.
- */
+/** Datos de notificación no válidos. Es un fallo permanente: se envía a la DLQ. */
 public class InvalidNotificationException extends RuntimeException {
 
     public InvalidNotificationException(UUID orderId, String problem) {

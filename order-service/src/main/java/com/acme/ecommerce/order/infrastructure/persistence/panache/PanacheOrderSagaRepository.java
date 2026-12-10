@@ -11,15 +11,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Adaptador de salida (Hexagonal): implementa el puerto OrderSagaRepository con Panache. */
+/** Implementación de {@link OrderSagaRepository} con Panache. */
 @ApplicationScoped
 public class PanacheOrderSagaRepository implements OrderSagaRepository {
 
     /**
-     * Las sagas ABIERTAS que no se mueven desde antes de ?1. Los pasos terminados van como LITERALES (no como
-     * parámetros): así PostgreSQL puede demostrar que la consulta encaja con el índice parcial de V5
-     * (ix_order_sagas_unfinished ... WHERE step NOT IN ('APPROVED', 'REJECTED')) y usarlo: el "fichero pequeño"
-     * de páginas abiertas, aunque la tabla tenga millones de sagas terminadas.
+     * Los estados finales se escriben como literales para que PostgreSQL pueda usar el índice parcial
+     * ix_order_sagas_unfinished.
      */
     private static final String STUCK = "step not in ("
             + "com.acme.ecommerce.order.domain.model.SagaStep.APPROVED, "
@@ -54,7 +52,7 @@ public class PanacheOrderSagaRepository implements OrderSagaRepository {
         if (limit <= 0) {
             throw new IllegalArgumentException("limit must be positive");
         }
-        return entities.find(STUCK, Sort.ascending("updatedAt"), cutoff)   // las más antiguas primero
+        return entities.find(STUCK, Sort.ascending("updatedAt"), cutoff)
                 .page(0, limit)
                 .list()
                 .stream()

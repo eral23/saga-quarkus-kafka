@@ -15,9 +15,8 @@ import java.time.Clock;
 import java.util.UUID;
 
 /**
- * Cumple UN comando dentro de UNA transacción: comprobar la libreta + caso de uso + apuntar.
- * Inbox (entrada), stock, reserva y Outbox (respuesta) van en la MISMA transacción: o todo, o nada.
- * Está en una clase APARTE del consumidor para que cada reintento (@Retry) abra una transacción NUEVA.
+ * Procesa un comando en una única transacción: Inbox, stock, reserva y Outbox.
+ * Es independiente del consumidor para que cada reintento abra una transacción nueva.
  */
 @ApplicationScoped
 public class InventoryCommandsHandler {
@@ -56,10 +55,7 @@ public class InventoryCommandsHandler {
         inbox.markProcessed(command.getCommandId(), CommandTypes.RELEASE_STOCK, clock.instant());
     }
 
-    /**
-     * Primera defensa (Inbox): ¿ya cumplí ESTE mensaje (mismo commandId)?
-     * Aquí NO se repite la respuesta: la primera vez ya quedó en el Outbox, en la misma transacción.
-     */
+    /** Comprueba en el Inbox si el comando ya fue procesado. */
     private boolean isDuplicate(UUID commandId, String commandType, UUID orderId) {
         if (inbox.alreadyProcessed(commandId)) {
             LOG.infof("Duplicate %s ignored commandId=%s orderId=%s", commandType, commandId, orderId);

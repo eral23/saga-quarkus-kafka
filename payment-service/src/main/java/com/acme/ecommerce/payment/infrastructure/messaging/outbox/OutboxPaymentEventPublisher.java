@@ -16,10 +16,7 @@ import java.nio.ByteBuffer;
 import java.time.Clock;
 import java.util.UUID;
 
-/**
- * Adaptador de salida (Hexagonal): "publicar" = dejar el evento en la bandeja de salida (outbox_events).
- * El cartero (OutboxRelay) lo llevará a Kafka después.
- */
+/** Publica los eventos de pago mediante el patrón Outbox. */
 @ApplicationScoped
 public class OutboxPaymentEventPublisher implements PaymentEventPublisher {
 
@@ -35,7 +32,7 @@ public class OutboxPaymentEventPublisher implements PaymentEventPublisher {
         this.clock = clock;
     }
 
-    /** MANDATORY: sin la transacción del caso de uso, falla en el acto (el evento debe guardarse JUNTO al pago). */
+    /** Requiere una transacción activa: el evento debe guardarse junto con el pago. */
     @Override
     @Transactional(Transactional.TxType.MANDATORY)
     public void publishPaymentCompleted(Payment payment) {
@@ -50,7 +47,7 @@ public class OutboxPaymentEventPublisher implements PaymentEventPublisher {
         store(event.getEventId(), payment, EventTypes.PAYMENT_FAILED, toAvroBytes(event::toByteBuffer, event.getEventId()));
     }
 
-    /** Bloque 7d: igual que los otros dos. El REFUNDED y su anuncio se guardan JUNTOS, o ninguno. */
+    /** Requiere una transacción activa. */
     @Override
     @Transactional(Transactional.TxType.MANDATORY)
     public void publishPaymentRefunded(Payment payment) {
@@ -58,11 +55,7 @@ public class OutboxPaymentEventPublisher implements PaymentEventPublisher {
         store(event.getEventId(), payment, EventTypes.PAYMENT_REFUNDED, toAvroBytes(event::toByteBuffer, event.getEventId()));
     }
 
-    /**
-     * key = orderId (lo pide el contrato), aunque el evento hable de un pago.
-     * created_at = AHORA (cuándo se escribió la nota), no occurredAt (cuándo se cobró): una respuesta REPETIDA
-     * (bloque 6d) lleva el occurredAt antiguo del cobro y, si no, se colaría delante de notas más nuevas.
-     */
+    /** El orderId se usa como clave de Kafka. La fecha de creación es la actual, para conservar el orden de envío. */
     private void store(UUID eventId, Payment payment, String eventType, byte[] payload) {
         outbox.persist(new OutboxEventEntity(
                 eventId,
@@ -74,7 +67,7 @@ public class OutboxPaymentEventPublisher implements PaymentEventPublisher {
                 clock.instant()));
     }
 
-    /** Lo que hace toByteBuffer() (lo generó Avro en cada clase de evento): convertir el evento en bytes. */
+    /** Serialización de un mensaje Avro. */
     @FunctionalInterface
     private interface AvroEncoder {
         ByteBuffer encode() throws IOException;

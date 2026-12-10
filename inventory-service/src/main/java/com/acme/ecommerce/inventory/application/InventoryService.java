@@ -18,10 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/**
- * Casos de uso de Inventario: reservar y liberar el stock de un pedido.
- * Coordina (lee -> el dominio decide -> guarda -> responde); las reglas viven en Reservation y StockItem.
- */
+/** Casos de uso de inventario: reserva y liberación del stock de un pedido. */
 @ApplicationScoped
 public class InventoryService {
 
@@ -40,18 +37,12 @@ public class InventoryService {
         this.clock = clock;
     }
 
-    /**
-     * Reserva TODO o NADA. Si el pedido ya tiene una decisión (o una lápida), solo repite la respuesta.
-     * Si ya hay una transacción (la del consumidor, en el 6c-2), se une a ella.
-     */
+    /** Reserva el stock completo del pedido o nada. Si ya existe una decisión, vuelve a publicar su resultado. */
     @Transactional
     public void reserveStock(ReserveStockCommand command) {
         Objects.requireNonNull(command, "command must not be null");
 
-        // Segunda defensa (regla de negocio): cada pedido se decide UNA sola vez,
-        // aunque llegue OTRO comando (otro commandId) para el mismo pedido.
-        // No apartamos nada, pero REPETIMOS la respuesta: si el orquestador vuelve a preguntar,
-        // lo más probable es que no le llegara la primera.
+        // Cada pedido se decide una sola vez; ante un comando repetido se vuelve a publicar la respuesta.
         Optional<Reservation> existing = reservations.findByOrderId(command.orderId());
         if (existing.isPresent()) {
             Reservation reservation = existing.get();
@@ -66,11 +57,10 @@ public class InventoryService {
 
         if (reservation.holdsStock()) {
             for (ReservationLine line : reservation.getLines()) {
-                // ¡Recoger el resultado! StockItem es inmutable: take() devuelve uno NUEVO.
                 stock.save(requireStock(shelf, line.productId()).take(line.quantity()));
             }
         }
-        // Se guarda SIEMPRE, también si es REJECTED: el "no" también es una decisión que hay que recordar.
+        // Las reservas rechazadas también se registran.
         reservations.save(reservation);
         answer(reservation);
 
@@ -78,14 +68,14 @@ public class InventoryService {
                 reservation.getLines(), reservation.getRejectionDetail().map(d -> " detail=" + d).orElse(""));
     }
 
-    /** Compensación: devuelve al estante lo que se apartó. Idempotente: siempre responde StockReleased. */
+    /** Libera el stock reservado (compensación). Es idempotente. */
     @Transactional
     public void releaseStock(UUID orderId) {
         Objects.requireNonNull(orderId, "orderId must not be null");
 
         Optional<Reservation> existing = reservations.findByOrderId(orderId);
         if (existing.isEmpty()) {
-            // No hay nada que devolver, pero dejamos una LÁPIDA (ver Reservation.releasedWithoutReservation).
+            // Se registra la liberación para ignorar una reserva que llegue más tarde.
             Reservation tombstone = Reservation.releasedWithoutReservation(orderId, clock);
             reservations.save(tombstone);
             events.publishStockReleased(tombstone);
@@ -108,11 +98,7 @@ public class InventoryService {
         events.publishStockReleased(released);
     }
 
-    /**
-     * Responde con la VERDAD de la libreta: cada estado tiene SU respuesta.
-     * Es un switch EXPRESIÓN (devuelve "qué publicar"), así que es exhaustivo:
-     * si mañana añades un estado nuevo, no compila hasta que decidas qué se responde.
-     */
+    /** Publica el evento correspondiente al estado de la reserva. */
     private void answer(Reservation reservation) {
         Consumer<Reservation> publish = switch (reservation.getStatus()) {
             case RESERVED -> events::publishStockReserved;

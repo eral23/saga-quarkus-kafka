@@ -37,11 +37,7 @@ import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * El director de orquesta (Ana) de verdad, con Kafka de verdad. Los tests hacen de Inventario y de Pagos:
- * LEEN las órdenes que da Order Service (TestSagaCommandsReader) y RESPONDEN (TestInventoryEventsProducer,
- * TestPaymentEventsProducer). Así probamos la saga entera sin arrancar los otros dos servicios.
- */
+/** Prueba el flujo completo de la saga con Kafka, simulando las respuestas de inventory-service y payment-service. */
 @QuarkusTest
 class OrderSagaFlowTest {
 
@@ -77,14 +73,14 @@ class OrderSagaFlowTest {
         Order order = aNewOrder();
         UUID orderId = order.getId();
 
-        // 1) Al crear el pedido, Ana pide a Inventario que reserve (con los productos, sin precios).
+        // 1) Se solicita la reserva de stock.
         waitUntil(() -> commands.reserveStockFor(orderId).size() == 1);
         ReserveStock reserve = commands.reserveStockFor(orderId).get(0);
         assertEquals("SKU-1001", reserve.getLines().get(0).getProductId());
         assertEquals(2, reserve.getLines().get(0).getQuantity());
         assertEquals(SagaStep.RESERVING_STOCK, sagaOf(orderId).getStep());
 
-        // 2) Inventario responde "reservado" -> Ana pide a Pagos que cobre (el pivote, al final).
+        // 2) Stock reservado: se solicita el cobro.
         inventory.send(orderId.toString(), aStockReserved(orderId));
         waitUntil(() -> commands.chargePaymentFor(orderId).size() == 1);
         ChargePayment charge = commands.chargePaymentFor(orderId).get(0);
@@ -92,7 +88,7 @@ class OrderSagaFlowTest {
         assertEquals(0, order.getTotalAmount().compareTo(charge.getAmount()), "compareTo, never equals");
         assertEquals("PEN", charge.getCurrency());
 
-        // 3) Pagos responde "cobrado" -> fin feliz.
+        // 3) Cobro completado: se aprueba el pedido.
         pagos.send(orderId.toString(), aPaymentCompleted(orderId));
         waitUntil(() -> statusOf(orderId) == OrderStatus.APPROVED);
         assertEquals(SagaStep.APPROVED, sagaOf(orderId).getStep());
@@ -110,7 +106,6 @@ class OrderSagaFlowTest {
         OrderSagaEntity saga = sagaOf(orderId);
         assertEquals(SagaStep.REJECTED, saga.getStep());
         assertEquals("stock: OUT_OF_STOCK", saga.getRejectionReason());
-        // El comando de cobro se habría guardado en la MISMA transacción: si no está en la bandeja, nunca existirá.
         assertEquals(0, outboxNotes(orderId, CommandTypes.CHARGE_PAYMENT), "nothing was charged: nothing to undo");
     }
 
@@ -121,13 +116,13 @@ class OrderSagaFlowTest {
         inventory.send(orderId.toString(), aStockReserved(orderId));
         waitUntil(() -> commands.chargePaymentFor(orderId).size() == 1);
 
-        // Pagos dice "no" -> Ana COMPENSA: pide a Inventario que devuelva el stock...
+        // Cobro rechazado: se inicia la compensación.
         pagos.send(orderId.toString(), aPaymentFailed(orderId));
         waitUntil(() -> commands.releaseStockFor(orderId).size() == 1);
         assertEquals(SagaStep.RELEASING_STOCK, sagaOf(orderId).getStep());
         assertEquals(OrderStatus.PENDING, statusOf(orderId), "not rejected yet: the seat is still being returned");
 
-        // ...y SOLO cuando Inventario confirma, rechaza el pedido.
+        // El pedido se rechaza cuando se confirma la liberación.
         inventory.send(orderId.toString(), aStockReleased(orderId));
         waitUntil(() -> statusOf(orderId) == OrderStatus.REJECTED);
         assertEquals("payment: AMOUNT_LIMIT_EXCEEDED", sagaOf(orderId).getRejectionReason());
@@ -138,12 +133,11 @@ class OrderSagaFlowTest {
         UUID orderId = aNewOrder().getId();
         waitUntil(() -> commands.reserveStockFor(orderId).size() == 1);
 
-        // Inventario repite su respuesta: DOS StockReserved con eventId DISTINTO (el Inbox no los frena: 🎟️ ≠).
+        // Evento repetido con un eventId distinto: el Inbox no lo descarta.
         StockReserved first = aStockReserved(orderId);
         StockReserved repeated = aStockReserved(orderId);
         inventory.send(orderId.toString(), first);
         inventory.send(orderId.toString(), repeated);
-        // Los dos quedan apuntados en el Inbox cuando ya se procesaron (el repetido, con "nada que hacer").
         waitUntil(() -> processed(first.getEventId()) && processed(repeated.getEventId()));
 
         assertEquals(1, outboxNotes(orderId, CommandTypes.CHARGE_PAYMENT), "💺 the notebook: ONE charge, not two");
@@ -155,7 +149,7 @@ class OrderSagaFlowTest {
         UUID orderId = aNewOrder().getId();
         waitUntil(() -> commands.reserveStockFor(orderId).size() == 1);
 
-        // 🚨 La alarma de Ana: aún estamos reservando y llega un "cobrado".
+        // Cobro recibido durante la reserva.
         PaymentCompleted unasked = aPaymentCompleted(orderId);
         pagos.send(orderId.toString(), unasked);
 
@@ -181,7 +175,7 @@ class OrderSagaFlowTest {
         assertTrue(reason != null && reason.contains("was not found"), "unexpected reason: " + reason);
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
     private Order aNewOrder() {
         return orderService.createOrder(new CreateOrderCommand(UUID.randomUUID(), "PEN",

@@ -8,17 +8,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 
-/**
- * Expone un Clock como bean CDI para que el tiempo sea inyectable (y simulable en tests).
- * OJO: es jakarta.enterprise.inject.Produces (CDI), NO jakarta.ws.rs.Produces (JAX-RS).
- */
+/** Expone un Clock como bean CDI, lo que permite sustituirlo en las pruebas. */
 @ApplicationScoped
 public class ClockProducer {
 
-    /**
-     * Reloj UTC que avanza de microsegundo en microsegundo: PostgreSQL guarda timestamps con
-     * 6 decimales, así que lo que devolvemos al crear es exactamente lo que se lee después.
-     */
+    /** Precisión de microsegundos, igual que los timestamps de PostgreSQL. */
     @Produces
     @Singleton
     Clock clock() {

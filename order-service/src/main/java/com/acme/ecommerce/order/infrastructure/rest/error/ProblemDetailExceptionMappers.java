@@ -24,10 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Traduce TODAS las excepciones a Problem Details (RFC 9457), tal como declara el contrato.
- * Quarkus elige el mapper cuyo tipo de excepción sea el más específico.
- */
+/** Traduce las excepciones a Problem Details (RFC 9457). */
 public class ProblemDetailExceptionMappers {
 
     private static final Logger LOG = Logger.getLogger(ProblemDetailExceptionMappers.class);
@@ -109,7 +106,7 @@ public class ProblemDetailExceptionMappers {
         return Response.fromResponse(original).type(PROBLEM_JSON).entity(problem).build();
     }
 
-    /** Último recurso: se registra con un id de correlación y NUNCA se expone el stacktrace. */
+    /** Último recurso: registra el error con un id de correlación y no expone el stacktrace. */
     @ServerExceptionMapper
     public Response mapUnexpected(Exception e, UriInfo uriInfo) {
         String errorId = UUID.randomUUID().toString();

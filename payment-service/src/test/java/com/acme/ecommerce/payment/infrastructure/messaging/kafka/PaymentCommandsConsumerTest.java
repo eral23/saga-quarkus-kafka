@@ -58,7 +58,7 @@ class PaymentCommandsConsumerTest {
 
         orchestrator.send(key, command);
 
-        // El cartero (OutboxRelay) lo lleva a Kafka en segundo plano: esperamos a que llegue.
+        // El relay publica de forma asíncrona.
         waitUntil(() -> !paymentEvents.completedFor(command.getOrderId()).isEmpty());
         ConsumerRecord<String, PaymentCompleted> answer = paymentEvents.completedFor(command.getOrderId()).get(0);
         PaymentEntity payment = paymentOf(command.getOrderId());
@@ -76,7 +76,7 @@ class PaymentCommandsConsumerTest {
         ChargePayment command = aChargePayment(UUID.randomUUID(), "PEN", new BigDecimal("99.8000"));
         String key = command.getOrderId().toString();
 
-        // 3 copias del MISMO mensaje (mismo commandId).
+        // Mismo mensaje entregado tres veces.
         orchestrator.send(key, command);
         orchestrator.send(key, command);
         orchestrator.send(key, command);
@@ -91,7 +91,7 @@ class PaymentCommandsConsumerTest {
     void aSecondCommandForTheSameOrder_isNotChargedAgain_butTheAnswerIsRepeated() {
         UUID orderId = UUID.randomUUID();
         ChargePayment first = aChargePayment(orderId, "PEN", new BigDecimal("99.8000"));
-        ChargePayment second = aChargePayment(orderId, "PEN", new BigDecimal("99.8000"));   // OTRO commandId
+        ChargePayment second = aChargePayment(orderId, "PEN", new BigDecimal("99.8000"));   // otro commandId
         String key = orderId.toString();
 
         orchestrator.send(key, first);
@@ -140,11 +140,11 @@ class PaymentCommandsConsumerTest {
 
     @Test
     void anImpossibleCommand_goesToTheDlq_andTheConsumerKeepsWorking() {
-        ChargePayment poison = aChargePayment(UUID.randomUUID(), "XYZ", new BigDecimal("99.8000"));   // moneda imposible
+        ChargePayment poison = aChargePayment(UUID.randomUUID(), "XYZ", new BigDecimal("99.8000"));   // moneda no válida
         String key = poison.getOrderId().toString();
 
         orchestrator.send(key, poison);
-        waitBehindSentinel(key);   // si el centinela se cobra, el veneno NO bloqueó la partición
+        waitBehindSentinel(key);   // la partición no quedó bloqueada
 
         assertEquals(0, paymentsFor(poison.getOrderId()), "the poison message must not be charged");
         assertEquals(0, inboxEntriesFor(poison.getCommandId()), "the rollback leaves nothing in the Inbox");
@@ -160,7 +160,7 @@ class PaymentCommandsConsumerTest {
     void aMessageThatIsNotACommand_goesToTheDlq() {
         UUID orderId = UUID.randomUUID();
         String key = orderId.toString();
-        // Un EVENTO publicado por error en el topic de COMANDOS.
+        // Evento publicado por error en un topic de comandos.
         PaymentFailed wrongTopic = PaymentFailed.newBuilder()
                 .setEventId(UUID.randomUUID())
                 .setOccurredAt(Instant.now().truncatedTo(ChronoUnit.MICROS))
@@ -178,11 +178,11 @@ class PaymentCommandsConsumerTest {
         assertEquals(0, paymentsFor(orderId));
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
     /**
-     * Un "centinela" (🧹 el coche escoba): OTRO pedido enviado con la MISMA key -> misma partición ->
-     * se procesa DESPUÉS de los mensajes anteriores. Cuando el centinela está cobrado, los anteriores ya se procesaron.
+     * Envía otro mensaje con la misma clave y espera a que se procese. Al compartir partición, confirma que los
+     * anteriores ya se procesaron.
      */
     private void waitBehindSentinel(String key) {
         ChargePayment sentinel = aChargePayment(UUID.randomUUID(), "PEN", new BigDecimal("10.0000"));

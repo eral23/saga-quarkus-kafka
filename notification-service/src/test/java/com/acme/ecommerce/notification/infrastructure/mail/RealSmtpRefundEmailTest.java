@@ -26,10 +26,8 @@ import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Bloque 7e-5: el correo sale DE VERDAD, por SMTP, desde la puerta de Kafka.
- * Los demás tests usan el cartero SIMULADO (MockMailbox), que no pasa por el cliente SMTP de Vert.x: por eso no
- * podían ver el interbloqueo que encontró el laboratorio (ver QuarkusMailerEmailSender). Este test sí lo vería:
- * sin el hilo propio del cartero, la fila nunca aparece y el test falla por tiempo ("timed out waiting...").
+ * Prueba el envío real por SMTP desde el consumidor de Kafka.
+ * Cubre el interbloqueo descrito en {@code QuarkusMailerEmailSender}, que no se reproduce con un correo simulado.
  */
 @QuarkusTest
 @WithTestResource(MailpitTestResource.class)
@@ -43,14 +41,13 @@ class RealSmtpRefundEmailTest {
 
     @Test
     void aRefundEmail_reallyLeavesBySmtp_andArrivesAtTheMailServer() {
-        // Se lee AQUÍ y no con @ConfigProperty: Quarkus revisa los @ConfigProperty de TODAS las clases de test al
-        // arrancar, y en los demás tests (sin Mailpit) esta propiedad no existe.
+        // Se lee aquí porque @ConfigProperty se validaría también en las pruebas que no usan Mailpit.
         String mailpitApi = ConfigProvider.getConfig().getValue("test.mailpit.api", String.class);
         PaymentRefunded refund = aPaymentRefunded();
 
         pagos.send(refund);
 
-        // Lo ÚLTIMO que pasa: la fila. Se apunta DESPUÉS de que el correo salió (preguntar -> enviar -> apuntar).
+        // El registro se guarda después de enviar el correo.
         waitUntil(() -> rowsFor(refund) == 1);
         String inbox = get(mailpitApi + "/messages");
         assertTrue(inbox.contains("cliente-" + refund.getCustomerId() + "@example.com"),
@@ -59,7 +56,7 @@ class RealSmtpRefundEmailTest {
                 "unexpected subject: " + inbox);
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
     private long rowsFor(PaymentRefunded refund) {
         return QuarkusTransaction.requiringNew().call(() -> sentTray.count("paymentId", refund.getPaymentId()));

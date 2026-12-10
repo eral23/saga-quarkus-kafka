@@ -8,10 +8,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Una línea de la "libreta" del Inbox: "este eventId ya lo procesé".
- * Copiada a propósito de payment-service: cada servicio es dueño de su tabla (nada de librerías compartidas).
- */
+/** Registro de un evento ya procesado (patrón Inbox). */
 @Entity
 @Table(name = "processed_events")
 public class ProcessedEventEntity {

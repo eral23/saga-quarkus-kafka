@@ -6,10 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Entrada del caso de uso "reservar el stock de un pedido".
- * Desacopla la capa de aplicación de la clase generada por Avro (ReserveStock).
- */
+/** Comando de entrada del caso de uso de reserva. Desacopla la aplicación de las clases Avro. */
 public record ReserveStockCommand(UUID orderId, List<ReservationLine> lines) {
 
     public ReserveStockCommand {

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** SOLO para tests: lee la DLQ de Pagos y guarda lo que llega, para que los tests lo comprueben. */
+/** Lee la DLQ de payment-service durante las pruebas. */
 @ApplicationScoped
 public class TestDlqReader {
 
@@ -32,7 +32,7 @@ public class TestDlqReader {
         received.add(record);
     }
 
-    /** El mensaje de la DLQ con esa key (las keys son orderIds únicos en cada test). */
+    /** Busca un mensaje por su clave. */
     public Optional<ConsumerRecord<String, SpecificRecord>> findByKey(String key) {
         return received.stream().filter(r -> key.equals(r.key())).findFirst();
     }

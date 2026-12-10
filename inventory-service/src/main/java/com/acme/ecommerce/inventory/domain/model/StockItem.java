@@ -2,11 +2,7 @@ package com.acme.ecommerce.inventory.domain.model;
 
 import java.util.Objects;
 
-/**
- * El stock de UN producto: cuántas unidades quedan en el estante, disponibles para vender.
- * Inmutable (como Order y Payment): take() y giveBack() devuelven un StockItem NUEVO.
- * ¡Recoge siempre el resultado! (la trampa de String.toUpperCase / la fotocopia).
- */
+/** Stock disponible de un producto. Inmutable. */
 public final class StockItem {
 
     private final String productId;
@@ -23,12 +19,12 @@ public final class StockItem {
         this.available = available;
     }
 
-    /** ¿Quedan al menos estas unidades? */
+    /** Indica si hay stock suficiente. */
     public boolean canSupply(int quantity) {
         return available >= quantity;
     }
 
-    /** Saca unidades del estante (al reservar). Nunca deja el stock en negativo. */
+    /** Descuenta unidades del stock. */
     public StockItem take(int quantity) {
         requirePositive(quantity);
         if (!canSupply(quantity)) {
@@ -38,7 +34,7 @@ public final class StockItem {
         return new StockItem(productId, available - quantity);
     }
 
-    /** Devuelve unidades al estante (al liberar una reserva). */
+    /** Devuelve unidades al stock. */
     public StockItem giveBack(int quantity) {
         requirePositive(quantity);
         return new StockItem(productId, Math.addExact(available, quantity));

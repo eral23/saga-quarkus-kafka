@@ -11,12 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Un intento de cobro, con su resultado: COMPLETED (cobrado) o FAILED (rechazado por el negocio).
- * Desde el bloque 7d, un cobro COMPLETED también puede DEVOLVERSE: REFUNDED.
- * Inmutable, igual que Order en order-service: se crea con una fábrica y no tiene setters.
- * (Es código PROPIO de Pagos: no comparte clases de dominio con order-service.)
- */
+/** Cobro de un pedido y su resultado. Inmutable. */
 public final class Payment {
 
     private final UUID id;
@@ -25,9 +20,9 @@ public final class Payment {
     private final BigDecimal amount;
     private final Currency currency;
     private final PaymentStatus status;
-    private final DeclineReason declineReason;   // solo si status == FAILED; si no, null
+    private final DeclineReason declineReason;   // solo si status == FAILED
     private final Instant createdAt;
-    private final Instant refundedAt;            // solo si status == REFUNDED; si no, null (bloque 7d)
+    private final Instant refundedAt;            // solo si status == REFUNDED
 
     private Payment(UUID id, UUID orderId, UUID customerId, BigDecimal amount, Currency currency,
                     PaymentStatus status, DeclineReason declineReason, Instant createdAt, Instant refundedAt) {
@@ -43,15 +38,12 @@ public final class Payment {
     }
 
     /**
-     * Intenta cobrar el importe de un pedido. Hay DOS tipos de "no", y son muy distintos:
+     * Intenta cobrar el importe de un pedido:
      * <ul>
-     *   <li><b>Datos imposibles</b> (importe 0 o negativo, moneda inexistente): el mensaje está ROTO.
-     *       Lanza InvalidPaymentException -> no se reintenta -> va a la DLQ.</li>
-     *   <li><b>Rechazo del negocio</b> (el importe supera el límite): los datos están BIEN, pero la respuesta es "no".
-     *       NO lanza nada: devuelve un Payment FAILED, que se guarda y (bloque 4b) se anuncia con PaymentFailed.</li>
+     * <li><b>Datos no válidos</b>: lanza {@code InvalidPaymentException}.</li>
+     * <li><b>Importe superior al límite</b>: devuelve un pago FAILED.</li>
      * </ul>
-     * En la vida real, el "no" del negocio lo da la pasarela de pago (fondos insuficientes, tarjeta bloqueada...).
-     * Aquí lo simulamos con un límite por cobro, igual para todas las monedas (una simplificación).
+     * La pasarela de pago está simulada mediante un límite por cobro.
      */
     public static Payment charge(UUID orderId, UUID customerId, BigDecimal amount, String currencyCode,
                                  BigDecimal maxAmountPerPayment, Clock clock) {
@@ -62,13 +54,13 @@ public final class Payment {
         Objects.requireNonNull(maxAmountPerPayment, "maxAmountPerPayment must not be null");
         Objects.requireNonNull(clock, "clock must not be null");
 
-        // 1) ¿Los datos son posibles? Si no, el mensaje está roto (fallo PERMANENTE -> DLQ).
+        // Validación de los datos.
         if (amount.signum() <= 0) {
             throw new InvalidPaymentException("amount must be positive for order " + orderId);
         }
         Currency currency = toCurrency(currencyCode, orderId);
 
-        // 2) Los datos están bien: ahora decide el NEGOCIO. compareTo, ¡nunca equals! (5000 vs 5000.0000)
+        // Regla de negocio. A diferencia de equals, compareTo ignora la escala.
         if (amount.compareTo(maxAmountPerPayment) > 0) {
             return new Payment(UUID.randomUUID(), orderId, customerId, amount, currency,
                     PaymentStatus.FAILED, DeclineReason.AMOUNT_LIMIT_EXCEEDED, clock.instant(), null);
@@ -77,10 +69,7 @@ public final class Payment {
                 PaymentStatus.COMPLETED, null, clock.instant(), null);
     }
 
-    /**
-     * Reconstruye un cobro GUARDADO (desde la base de datos). No aplica las reglas de creación:
-     * el cobro ya se decidió en su día (p. ej. aunque hoy cambie el límite, un FAILED sigue siendo FAILED).
-     */
+    /** Reconstruye un cobro persistido, sin aplicar de nuevo las reglas de creación. */
     public static Payment restore(UUID id, UUID orderId, UUID customerId, BigDecimal amount, String currencyCode,
                                   PaymentStatus status, DeclineReason declineReason, Instant createdAt,
                                   Instant refundedAt) {
@@ -89,16 +78,12 @@ public final class Payment {
     }
 
     /**
-     * DEVUELVE el dinero de este cobro: la compensación de un cobro que llegó tarde (bloque 7d).
-     * Las tres respuestas de siempre, según DÓNDE ESTÁ EL DINERO:
+     * Reembolsa el cobro según su estado:
      * <ul>
-     *   <li><b>COMPLETED</b> (está en nuestra caja): se devuelve. Devuelve un Payment NUEVO, REFUNDED.</li>
-     *   <li><b>REFUNDED</b> (ya se devolvió): nada que hacer. Devuelve ESTE MISMO cobro, sin cambios:
-     *       quien llama repite la respuesta, pero el dinero NO se devuelve dos veces.</li>
-     *   <li><b>FAILED</b> (nunca se cobró): contradicción. Nunca anunciamos "cobrado", así que nadie debería
-     *       pedir este reembolso -> IllegalRefundException -> DLQ.</li>
+     * <li><b>COMPLETED</b>: devuelve una nueva instancia en estado REFUNDED.</li>
+     * <li><b>REFUNDED</b>: devuelve la misma instancia, sin cambios.</li>
+     * <li><b>FAILED</b>: lanza {@code IllegalRefundException}.</li>
      * </ul>
-     * Y si {@code paymentId} no es el de ESTE cobro, también es una contradicción.
      */
     public Payment refund(UUID paymentId, Clock clock) {
         Objects.requireNonNull(paymentId, "paymentId must not be null");
@@ -116,7 +101,7 @@ public final class Payment {
         };
     }
 
-    /** Currency.getInstance("XYZ") lanza IllegalArgumentException: la traducimos a NUESTRA excepción de dominio. */
+    /** Traduce un código de moneda no válido a una excepción de dominio. */
     private static Currency toCurrency(String currencyCode, UUID orderId) {
         try {
             return Currency.getInstance(currencyCode);
@@ -133,7 +118,7 @@ public final class Payment {
         return status == PaymentStatus.REFUNDED;
     }
 
-    /** Vacío si no se ha devuelto; cuándo se devolvió, si está REFUNDED. */
+    /** Fecha del reembolso; vacía si no se ha reembolsado. */
     public Optional<Instant> getRefundedAt() {
         return Optional.ofNullable(refundedAt);
     }
@@ -162,7 +147,7 @@ public final class Payment {
         return status;
     }
 
-    /** Vacío si el cobro se hizo; el motivo, si el negocio lo rechazó. */
+    /** Motivo del rechazo; vacío si el cobro se realizó. */
     public Optional<DeclineReason> getDeclineReason() {
         return Optional.ofNullable(declineReason);
     }

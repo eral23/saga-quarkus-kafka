@@ -8,10 +8,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * El "espejo" de una fila de sent_notifications. Todo es updatable=false: una línea de la bandeja de enviados
- * se escribe UNA vez y no se corrige nunca (lo enviado, enviado está).
- */
+/** Entidad JPA de la tabla {@code sent_notifications}. Inmutable. */
 @Entity
 @Table(name = "sent_notifications")
 public class SentNotificationEntity {

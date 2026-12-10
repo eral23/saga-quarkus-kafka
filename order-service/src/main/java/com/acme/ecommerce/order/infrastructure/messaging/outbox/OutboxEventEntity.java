@@ -9,10 +9,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Una "nota" de la bandeja de salida: un evento esperando a ser enviado a Kafka.
- * Todo es updatable = false salvo published_at: lo único que cambia es "ya se entregó".
- */
+/** Mensaje pendiente de envío a Kafka (patrón Outbox). */
 @Entity
 @Table(name = "outbox_events")
 public class OutboxEventEntity {
@@ -53,7 +50,7 @@ public class OutboxEventEntity {
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
     }
 
-    /** "Entregado": el relay lo llama SOLO después de que Kafka confirme. */
+    /** Marca el mensaje como publicado tras la confirmación de Kafka. */
     public void markPublished(Instant when) {
         this.publishedAt = Objects.requireNonNull(when, "when must not be null");
     }

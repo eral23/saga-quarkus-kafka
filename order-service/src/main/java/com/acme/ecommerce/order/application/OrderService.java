@@ -39,18 +39,17 @@ public class OrderService {
         this.clock = clock;
     }
 
-    /** Sin "número de cheque": sin protección contra el doble clic. */
+    /** Crea un pedido sin control de idempotencia. */
     @Transactional
     public Order createOrder(CreateOrderCommand command) {
         return createOrder(command, null);
     }
 
-    /** Todo o nada: si algo falla a mitad, la base de datos no se queda con un pedido a medias. */
+    /** Crea un pedido de forma transaccional. Si la clave de idempotencia ya existe, devuelve el pedido original. */
     @Transactional
     public Order createOrder(CreateOrderCommand command, UUID idempotencyKey) {
         Objects.requireNonNull(command, "command must not be null");
 
-        // El doble clic: si YA hay un pedido con este número, devuelve ESE y no crees otro.
         Optional<Order> found = orderRepository.findByIdempotencyKey(command.customerId(), idempotencyKey);
         if (found.isPresent()) {
             return found.get();
@@ -63,10 +62,8 @@ public class OrderService {
         Order order = Order.create(command.customerId(), command.currency(), lines, clock);
         Order saved = orderRepository.save(order, idempotencyKey);
 
-        // Anuncia el hecho DENTRO de esta transacción: o se guardan el pedido y su evento, o ninguno.
+        // El pedido, el evento y la saga se guardan en la misma transacción.
         eventPublisher.publishOrderCreated(saved);
-        // Bloque 6e: arranca la saga (el director pide a Inventario que reserve), TAMBIÉN en esta transacción:
-        // pedido + OrderCreated + saga + ReserveStock se guardan juntos, o ninguno.
         saga.start(saved);
 
         LOG.infof("Order created orderId=%s customerId=%s total=%s %s",
@@ -74,10 +71,7 @@ public class OrderService {
         return saved;
     }
 
-    // Aprobar / rechazar ya no están aquí (bloque 6e): quien decide cuándo termina un pedido es el
-    // director de orquesta (OrderSagaOrchestrator), no un evento suelto de Pagos como en la coreografía.
-
-    /** Cada cliente ve SOLO sus pedidos. Si pide uno de otro, se le contesta "no existe". */
+    /** Devuelve el pedido solo si pertenece al cliente; en caso contrario responde como si no existiera. */
     public Order getOrder(UUID orderId, UUID customerId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
@@ -89,7 +83,7 @@ public class OrderService {
         return order;
     }
 
-    /** La lista también: cada cliente ve SOLO sus pedidos. */
+    /** Lista únicamente los pedidos del cliente. */
     public PageResult<Order> listOrders(UUID customerId, PageRequest pageRequest) {
         return orderRepository.findByCustomer(customerId, pageRequest);
     }

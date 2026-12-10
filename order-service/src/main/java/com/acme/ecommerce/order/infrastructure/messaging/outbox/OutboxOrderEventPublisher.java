@@ -13,11 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.UUID;
 
-/**
- * Adaptador de salida (Hexagonal) que implementa el MISMO puerto que antes usaba Kafka directamente.
- * "Publicar" ahora significa: dejar el evento en la bandeja de salida (outbox_events).
- * OrderService no se entera del cambio.
- */
+/** Publica los eventos del pedido mediante el patrón Outbox. */
 @ApplicationScoped
 public class OutboxOrderEventPublisher implements OrderEventPublisher {
 
@@ -31,11 +27,7 @@ public class OutboxOrderEventPublisher implements OrderEventPublisher {
         this.mapper = mapper;
     }
 
-    /**
-     * MANDATORY: exige que YA exista una transacción (la del caso de uso). Si alguien lo llama
-     * sin transacción, falla en el acto: el Outbox solo tiene sentido si el evento se guarda
-     * JUNTO con el pedido.
-     */
+    /** Requiere una transacción activa: el evento debe guardarse junto con el pedido. */
     @Override
     @Transactional(Transactional.TxType.MANDATORY)
     public void publishOrderCreated(Order order) {
@@ -50,7 +42,7 @@ public class OutboxOrderEventPublisher implements OrderEventPublisher {
                 event.getOccurredAt()));
     }
 
-    /** toByteBuffer() lo generó Avro en la clase OrderCreated: convierte el evento en bytes. */
+    /** Serializa el evento en formato Avro. */
     private static byte[] toAvroBytes(OrderCreated event) {
         try {
             ByteBuffer buffer = event.toByteBuffer();

@@ -7,7 +7,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Adaptador (el "recepcionista"): cumple el puerto de la bandeja de enviados con Panache. */
+/** Implementación de {@link SentNotificationRepository} con Panache. */
 @ApplicationScoped
 public class PanacheSentNotificationRepository implements SentNotificationRepository {
 
@@ -22,10 +22,7 @@ public class PanacheSentNotificationRepository implements SentNotificationReposi
         return entities.count("paymentId", paymentId) > 0;
     }
 
-    /**
-     * Solo INSERT: una línea de la bandeja nunca se actualiza. Las dos redes de la tabla (V1):
-     * la PRIMARY KEY event_id (la entrada) y el UNIQUE payment_id (la butaca).
-     */
+    /** Solo inserción: las restricciones de la tabla impiden notificaciones duplicadas. */
     @Override
     public void record(SentNotification notification) {
         Objects.requireNonNull(notification, "notification must not be null");

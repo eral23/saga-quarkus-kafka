@@ -13,17 +13,12 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
-        <!-- La MISMA versión que order-service y payment-service (el generador proponía otra más nueva):
-             mezclar versiones de Quarkus entre servicios es posible, pero aquí queremos comparar peras con peras. -->
+        <!-- Misma versión de Quarkus en todos los servicios -->
         <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
         <skipITs>true</skipITs>
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
 
-        <!-- Avro: opciones de la generación de clases desde src/main/avro/*.avsc (igual que en los otros servicios)
-             - decimal -> BigDecimal exacto (por defecto sería un ByteBuffer: bytes "en crudo").
-             - sin setters: un mensaje es un hecho (o una orden) y no se modifica.
-             Van AQUÍ y no en application.properties porque "mvn clean quarkus:dev" genera las clases
-             sin leer application.properties. Si las cambias, ejecuta "mvn clean". -->
+        <!-- Opciones de generación de clases Avro. Se definen aquí porque quarkus:dev no las lee de application.properties. -->
         <avro.codegen.enableDecimalLogicalType>true</avro.codegen.enableDecimalLogicalType>
         <avro.codegen.createSetters>false</avro.codegen.createSetters>
     </properties>

@@ -15,19 +15,16 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Lo único que sabe de Kafka: coge un evento de la bandeja de salida y lo envía por SU canal.
- * Un canal (y un topic) por tipo de evento.
- */
+/** Envía a Kafka los eventos del Outbox, cada tipo por su canal. */
 @ApplicationScoped
 public class KafkaEventSender {
 
-    /** Máximo que esperamos la confirmación de Kafka antes de rendirnos. */
+    /** Tiempo máximo de espera de la confirmación de Kafka. */
     private static final long SEND_TIMEOUT_SECONDS = 10;
 
     private final Emitter<Record<String, PaymentCompleted>> paymentCompletedEmitter;
     private final Emitter<Record<String, PaymentFailed>> paymentFailedEmitter;
-    private final Emitter<Record<String, PaymentRefunded>> paymentRefundedEmitter;   // bloque 7d
+    private final Emitter<Record<String, PaymentRefunded>> paymentRefundedEmitter;
 
     public KafkaEventSender(
             @Channel("payment-completed-out") Emitter<Record<String, PaymentCompleted>> paymentCompletedEmitter,
@@ -38,10 +35,7 @@ public class KafkaEventSender {
         this.paymentRefundedEmitter = paymentRefundedEmitter;
     }
 
-    /**
-     * Envía UN evento y ESPERA (bloqueando este worker thread) a que Kafka confirme (acks=all).
-     * Si Kafka no confirma a tiempo, lanza una RuntimeException.
-     */
+    /** Envía un evento y espera la confirmación de Kafka. Lanza una excepción si no se recibe a tiempo. */
     public void send(String eventType, String key, byte[] payload) {
         switch (eventType) {
             case EventTypes.PAYMENT_COMPLETED ->
@@ -60,7 +54,7 @@ public class KafkaEventSender {
                 .join();
     }
 
-    /** fromByteBuffer() lo generó Avro: el camino inverso de toByteBuffer(). */
+    /** Deserialización de un mensaje Avro. */
     @FunctionalInterface
     private interface AvroDecoder<T> {
         T decode() throws IOException;

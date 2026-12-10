@@ -7,26 +7,21 @@ import java.math.RoundingMode;
 import java.util.Currency;
 import java.util.Objects;
 
-/**
- * La PLANTILLA del correo de reembolso: con una noticia y una dirección, redacta el correo.
- * También COMPRUEBA los datos (el papel comprueba): un dato imposible no se "arregla", se rechaza
- * con InvalidNotificationException (fallo PERMANENTE -> sin reintentos -> DLQ).
- */
+/** Compone el correo de reembolso y valida sus datos. */
 public final class RefundEmail {
 
-    /** Lo que cabe en la bandeja de enviados: sent_notifications.subject es VARCHAR(200). */
+    /** Longitud máxima de la columna {@code sent_notifications.subject}. */
     static final int MAX_SUBJECT_LENGTH = 200;
 
     private RefundEmail() {
     }
 
-    /** @param subjectTemplate el asunto, con huecos: {importe} y {pedido}. Lo pone la configuración, no el dominio. */
+    /** @param subjectTemplate asunto con los marcadores {importe} y {pedido} */
     public static Email compose(RefundedPayment refund, String recipient, String subjectTemplate) {
         Objects.requireNonNull(refund, "refund must not be null");
         String money = formatMoney(refund);
         String subject = subjectTemplate.replace("{importe}", money).replace("{pedido}", refund.orderId().toString());
-        // Se comprueba ANTES de enviar: si no cupiera en la bandeja, el INSERT fallaría DESPUÉS de que el correo
-        // saliera, y cada reintento mandaría otro.
+        // Se valida antes de enviar: un fallo posterior provocaría correos repetidos.
         if (subject.length() > MAX_SUBJECT_LENGTH) {
             throw new InvalidNotificationException(refund.orderId(),
                     "the subject is longer than " + MAX_SUBJECT_LENGTH + " characters");
@@ -44,11 +39,7 @@ public final class RefundEmail {
         return new Email(recipient, subject, text);
     }
 
-    /**
-     * "99.8000" + "PEN" -> "99.80 PEN"; "1500.0000" + "JPY" -> "1500 JPY".
-     * Los decimales los pone la MONEDA (PEN 2, JPY 0). Si sobran decimales de verdad (99.8050 PEN),
-     * NO se redondea: el dinero nunca se redondea en silencio -> dato imposible.
-     */
+    /** Aplica los decimales de la moneda sin redondear: "99.8000" PEN pasa a "99.80 PEN". */
     static String formatMoney(RefundedPayment refund) {
         Currency currency = currencyOf(refund);
         BigDecimal amount = refund.amount();

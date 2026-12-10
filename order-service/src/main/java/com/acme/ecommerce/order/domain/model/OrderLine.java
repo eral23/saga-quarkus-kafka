@@ -5,9 +5,7 @@ import com.acme.ecommerce.order.domain.exception.InvalidOrderException;
 import java.math.BigDecimal;
 import java.util.Objects;
 
-/**
- * Línea de pedido. Value Object inmutable: se valida a sí mismo al construirse.
- */
+/** Línea de pedido. Value Object inmutable que valida sus datos al construirse. */
 public record OrderLine(String productId, int quantity, BigDecimal unitPrice) {
 
     public OrderLine {

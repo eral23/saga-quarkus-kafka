@@ -4,12 +4,7 @@ import com.acme.ecommerce.order.domain.model.OrderStatus;
 
 import java.util.UUID;
 
-/**
- * Un cambio de estado que el ciclo de vida del pedido NO permite (p. ej. aprobar un pedido ya RECHAZADO).
- * <p>
- * En la saga no es un "no" normal del negocio: significa que llegó un evento IMPOSIBLE
- * (cada pedido tiene un único resultado de pago). Por eso es un fallo PERMANENTE: no se reintenta.
- */
+/** Transición no permitida por el ciclo de vida del pedido. Es un fallo permanente: no se reintenta. */
 public class IllegalOrderStateException extends DomainException {
 
     private final UUID orderId;

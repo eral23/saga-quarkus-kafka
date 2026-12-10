@@ -12,7 +12,7 @@ info:
     con el media type `application/problem+json`.
 
     Para usar la API hay que identificarse (cabecera `Authorization: Bearer <token>`).
-    Cada cliente ve y crea SOLO sus propios pedidos: quién es lo dice el token, no el mensaje.
+    Cada cliente accede únicamente a sus propios pedidos; su identidad se obtiene del token.
   version: 1.0.0
   contact:
     name: Equipo Order Service
@@ -38,8 +38,8 @@ paths:
         Registra el pedido en estado `PENDING`. La aprobación o rechazo ocurre
         de forma asíncrona; consulte `GET /orders/{orderId}` para conocer el estado final.
 
-        Para no comprar dos veces con un doble clic, envíe la cabecera `Idempotency-Key`:
-        dos peticiones con el mismo número son la MISMA compra, y devuelven el mismo pedido.
+        Para evitar pedidos duplicados, envíe la cabecera `Idempotency-Key`:
+        dos peticiones con la misma clave devuelven el mismo pedido.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -117,14 +117,14 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: El "pase" que reparte la recepción (Keycloak).
+      description: Token JWT emitido por Keycloak.
 
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       required: false
-      description: El "número de cheque" de la compra. Lo inventa quien llama, uno nuevo por cada compra.
+      description: Clave de idempotencia generada por el cliente, única para cada compra.
       schema:
         type: string
         format: uuid

@@ -10,10 +10,7 @@ import org.jboss.logging.Logger;
 import java.time.Clock;
 import java.util.List;
 
-/**
- * El "cartero": cada poco revisa la bandeja de salida y lleva a Kafka los eventos pendientes.
- * Se ejecuta en un worker thread (estilo imperativo), fuera de cualquier petición HTTP.
- */
+/** Publica periódicamente en Kafka los mensajes pendientes del Outbox. */
 @ApplicationScoped
 public class OutboxRelay {
 
@@ -32,10 +29,7 @@ public class OutboxRelay {
         this.batchSize = batchSize;
     }
 
-    /**
-     * SKIP: si la vuelta anterior todavía no terminó (p. ej. Kafka va lento), esta se salta.
-     * Toda la vuelta es UNA transacción: bloquear filas -> enviar -> marcar -> COMMIT.
-     */
+    /** Cada ejecución es una única transacción; si la anterior sigue en curso, se omite. */
     @Scheduled(every = "${order.outbox.relay.interval}", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     @Transactional
     void publishPendingEvents() {
@@ -45,13 +39,12 @@ public class OutboxRelay {
             try {
                 sender.send(event.getEventType(), event.getAggregateId().toString(), event.getPayload());
             } catch (RuntimeException e) {
-                // Kafka no confirmó. PARAMOS aquí (no saltamos al siguiente) para no desordenar los eventos.
-                // Los ya enviados en esta vuelta sí quedan marcados: el COMMIT ocurre igualmente.
+                // Se detiene el envío para conservar el orden; los mensajes ya enviados quedan marcados como publicados.
                 LOG.warnf("Kafka did not confirm outbox event id=%s type=%s; it will be retried. Cause: %s",
                         event.getId(), event.getEventType(), e.getMessage());
                 return;
             }
-            event.markPublished(clock.instant());   // dirty checking: el UPDATE se hace en el COMMIT
+            event.markPublished(clock.instant());
             LOG.infof("Outbox event published id=%s type=%s key=%s",
                     event.getId(), event.getEventType(), event.getAggregateId());
         }

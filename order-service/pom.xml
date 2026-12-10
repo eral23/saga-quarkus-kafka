@@ -23,11 +23,7 @@
         <openapi.output.dir>${project.build.directory}/generated-sources/openapi</openapi.output.dir>
         <openapi.base.package>com.acme.ecommerce.order.infrastructure.rest.generated</openapi.base.package>
 
-        <!-- Avro (Módulo 3): opciones de la generación de clases desde src/main/avro/*.avsc
-             - decimal -> BigDecimal exacto (por defecto sería un ByteBuffer: bytes "en crudo").
-             - sin setters: un evento es un hecho del pasado y no se modifica; se construye con newBuilder().
-             Van AQUÍ y no en application.properties porque "mvn clean quarkus:dev" genera las clases
-             sin leer application.properties (comprobado). Si las cambias, ejecuta "mvn clean". -->
+        <!-- Opciones de generación de clases Avro. Se definen aquí porque quarkus:dev no las lee de application.properties. -->
         <avro.codegen.enableDecimalLogicalType>true</avro.codegen.enableDecimalLogicalType>
         <avro.codegen.createSetters>false</avro.codegen.createSetters>
     </properties>
@@ -61,7 +57,7 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
         </dependency>
-        <!-- Módulo 2: persistencia (Hibernate ORM + Panache) y driver JDBC de PostgreSQL -->
+        <!-- Persistencia -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-hibernate-orm-panache</artifactId>
@@ -70,32 +66,32 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-jdbc-postgresql</artifactId>
         </dependency>
-        <!-- Módulo 2, paso 4: migraciones versionadas del esquema (src/main/resources/db/migration) -->
+        <!-- Migraciones del esquema -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-flyway</artifactId>
         </dependency>
-        <!-- Módulo 3: Kafka (cliente + canales de mensajería) -->
+        <!-- Mensajería con Kafka -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-messaging-kafka</artifactId>
         </dependency>
-        <!-- Módulo 3: Avro + Apicurio Schema Registry (serializador, deserializador y generación de clases desde .avsc) -->
+        <!-- Avro y Schema Registry -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-apicurio-registry-avro</artifactId>
         </dependency>
-        <!-- Módulo 3 (Outbox): tareas programadas con @Scheduled para el "cartero" que vacía la bandeja de salida -->
+        <!-- Tareas programadas -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-scheduler</artifactId>
         </dependency>
-        <!-- Módulo 4 (saga): @Retry en el consumidor de PaymentCompleted/PaymentFailed (reintenta los fallos pasajeros) -->
+        <!-- Tolerancia a fallos -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-smallrye-fault-tolerance</artifactId>
         </dependency>
-        <!-- El login (mejora 2): comprueba el "pase" (token JWT) que llega en cada petición. Quien da los pases es Keycloak. -->
+        <!-- Autenticación con OpenID Connect -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-oidc</artifactId>
@@ -105,7 +101,7 @@
             <artifactId>quarkus-junit</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Solo para tests: @TestSecurity("eres Rosa"), un pase de mentira, sin tener que arrancar Keycloak. -->
+        <!-- Identidades simuladas en las pruebas -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-test-security</artifactId>
@@ -120,10 +116,7 @@
 
     <build>
         <plugins>
-            <!-- ============================================================
-                 CONTRACT-FIRST: genera interfaces JAX-RS + DTOs desde el YAML.
-                 Se ejecuta en la fase generate-sources (antes de compilar).
-                 ============================================================ -->
+            <!-- Contract-First: genera las interfaces JAX-RS y los DTOs a partir del contrato OpenAPI. -->
             <plugin>
                 <groupId>org.openapitools</groupId>
                 <artifactId>openapi-generator-maven-plugin</artifactId>

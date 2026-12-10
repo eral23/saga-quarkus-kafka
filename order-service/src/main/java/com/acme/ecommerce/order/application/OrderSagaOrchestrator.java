@@ -23,14 +23,10 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 /**
- * El DIRECTOR DE ORQUESTA (Ana): ante cada noticia, abre la libreta (order_sagas), deja que la partitura
- * (OrderSaga, el dominio) decida, y EJECUTA la acción: enviar un comando o terminar el pedido.
- *
- * Todo ocurre en UNA transacción (la del handler que recibió la noticia, o la de createOrder):
- * el nuevo paso de la saga, el comando en el Outbox y el cambio del pedido se guardan JUNTOS, o ninguno.
+ * Orquestador de la saga de pedidos: ante cada evento carga el estado de la saga, delega la decisión en el
+ * dominio ({@link OrderSaga}) y ejecuta la acción resultante.
  * <p>
- * Bloque 7d: Ana tiene DOS libretas. La de sagas (order_sagas) y el LIBRO DE DEVOLUCIONES (order_refunds),
- * donde apunta los reembolsos que pidió a Pagos por un cobro que llegó tarde.
+ * El nuevo estado, el comando en el Outbox y el cambio del pedido se guardan en una única transacción.
  */
 @ApplicationScoped
 public class OrderSagaOrchestrator {
@@ -52,7 +48,7 @@ public class OrderSagaOrchestrator {
         this.clock = clock;
     }
 
-    /** Un pedido nuevo: Ana abre una página en la libreta y pide a Inventario que aparte el stock. */
+    /** Inicia la saga de un pedido nuevo solicitando la reserva de stock. */
     @Transactional
     public void start(Order order) {
         Objects.requireNonNull(order, "order must not be null");
@@ -77,10 +73,7 @@ public class OrderSagaOrchestrator {
         react(orderId, "StockReleased", saga -> saga.onStockReleased(clock));
     }
 
-    /**
-     * Pagos cobró. Es la ÚNICA noticia que trae el número del cobro (paymentId): Ana lo necesita si el cobro llegó
-     * TARDE (bloque 7d), para pedir que devuelvan ESE cobro.
-     */
+    /** El {@code paymentId} se necesita para solicitar el reembolso si el cobro llega fuera de plazo. */
     @Transactional
     public void onPaymentCompleted(UUID orderId, UUID paymentId) {
         Objects.requireNonNull(paymentId, "paymentId must not be null");
@@ -93,12 +86,10 @@ public class OrderSagaOrchestrator {
     }
 
     /**
-     * El SERENO (bloque 7) encontró la página de este pedido parada desde antes de {@code cutoff}.
-     * En SU PROPIA transacción (una por saga): si falla una, las demás siguen.
+     * Gestiona una saga detenida desde antes de {@code cutoff}. Cada saga se procesa en su propia transacción.
      * <p>
-     * Primero se RE-COMPRUEBA con la página recién leída: entre que el sereno hizo su lista y llega a esta página,
-     * puede haber llegado la respuesta. Y si llega JUSTO ahora, en otro hilo, los dos COMMIT chocan (@Version):
-     * uno falla, no se guarda nada de él, y la siguiente ronda (o el @Retry del consumidor) relee y decide de nuevo.
+     * El estado se vuelve a comprobar tras la lectura, porque la respuesta pudo llegar después de la consulta. Si
+     * ambas transacciones coinciden, el bloqueo optimista hace fallar una de ellas, que se reintenta más tarde.
      */
     @Transactional
     public void onTimeout(UUID orderId, Instant cutoff) {
@@ -121,14 +112,11 @@ public class OrderSagaOrchestrator {
         }
     }
 
-    /**
-     * Bloque 7d: Pagos confirmó que DEVOLVIÓ el dinero. Abrir el libro de devoluciones -> la página decide -> guardar.
-     * Sin página = nunca pedimos ese reembolso (RefundNotFoundException -> DLQ).
-     */
+    /** Registra la confirmación de un reembolso. Falla si el reembolso no fue solicitado. */
     @Transactional
     public void onPaymentRefunded(UUID orderId, UUID paymentId) {
         Refund refund = refunds.findByOrderId(orderId).orElseThrow(() -> new RefundNotFoundException(orderId));
-        Refund done = refund.markDone(paymentId, clock);   // aquí puede saltar IllegalRefundStateException (otro cobro)
+        Refund done = refund.markDone(paymentId, clock);
 
         if (done.getStatus() == refund.getStatus()) {
             LOG.infof("Refund already %s, PaymentRefunded is repeated: nothing to do orderId=%s", refund.getStatus(), orderId);
@@ -140,9 +128,7 @@ public class OrderSagaOrchestrator {
     }
 
     /**
-     * El SERENO encontró una página del LIBRO DE DEVOLUCIONES parada (bloque 7d). Misma forma que onTimeout:
-     * releer y re-comprobar (la lista es una foto), la página decide (+1 visita), Ana guarda y REENVÍA RefundPayment.
-     * Una compensación nunca se abandona: no hay "rendirse", solo la ALARMA a partir de 3 visitas.
+     * Reenvía un reembolso sin confirmar. Una compensación no se abandona: tras varios intentos se emite una alerta.
      */
     @Transactional
     public void onRefundTimeout(UUID orderId, Instant cutoff) {
@@ -162,15 +148,15 @@ public class OrderSagaOrchestrator {
         }
     }
 
-    /** Las noticias que NO traen paymentId (todas menos PaymentCompleted). */
+    /** Variante para eventos que no incluyen {@code paymentId}. */
     private void react(UUID orderId, String news, Function<OrderSaga, SagaTransition> reaction) {
         react(orderId, news, reaction, null);
     }
 
-    /** Abrir la libreta -> la partitura decide -> (si hay algo que hacer) apuntar el paso nuevo y hacerlo. */
+    /** Carga la saga, aplica el evento y ejecuta la acción resultante. */
     private void react(UUID orderId, String news, Function<OrderSaga, SagaTransition> reaction, UUID paymentId) {
         OrderSaga saga = sagas.findByOrderId(orderId).orElseThrow(() -> new SagaNotFoundException(orderId));
-        SagaTransition transition = reaction.apply(saga);   // aquí puede saltar IllegalSagaTransitionException (alarma)
+        SagaTransition transition = reaction.apply(saga);
 
         if (!transition.hasAction()) {
             LOG.infof("Saga already in %s, %s is repeated: nothing to do orderId=%s", saga.getStep(), news, orderId);
@@ -182,15 +168,13 @@ public class OrderSagaOrchestrator {
                 saga.getStep(), transition.saga().getStep(), news, transition.action(), orderId);
     }
 
-    /** start y onTimeout: sus acciones nunca son REFUND_PAYMENT, así que no necesitan paymentId. */
+    /** Variante para acciones que no requieren {@code paymentId}. */
     private void execute(SagaTransition transition, UUID orderId) {
         execute(transition, orderId, null);
     }
 
     /**
-     * Ejecuta la acción que decidió la partitura. Switch EXPRESIÓN (devuelve "qué hacer"): exhaustivo,
-     * así que si mañana añades una acción nueva, no compila hasta que digas cómo se ejecuta.
-     * (Eso pasó en el bloque 7d: al añadir REFUND_PAYMENT, este switch dejó de compilar hasta tener su caso.)
+     * Ejecuta la acción decidida por el dominio. El switch es exhaustivo: una acción nueva obliga a definir su caso.
      */
     private void execute(SagaTransition transition, UUID orderId, UUID paymentId) {
         Runnable action = switch (transition.action()) {
@@ -205,11 +189,7 @@ public class OrderSagaOrchestrator {
         action.run();
     }
 
-    /**
-     * Bloque 7d: un cobro TARDÍO. Si el libro de devoluciones aún no tiene página para este pedido, la abre (PENDING)
-     * y deja "devuelve" en la bandeja de salida, en la MISMA transacción. Si ya la tiene (llegó otro PaymentCompleted
-     * del mismo cobro), nada: un pedido, un reembolso. Si Pagos no contesta, ya insistirá el sereno.
-     */
+    /** Solicita el reembolso de un cobro tardío. Se admite un único reembolso por pedido. */
     private void askForRefund(UUID orderId, UUID paymentId, OrderSaga saga) {
         if (refunds.findByOrderId(orderId).isPresent()) {
             LOG.infof("Refund already requested, the late PaymentCompleted is repeated: nothing to do orderId=%s", orderId);
@@ -222,10 +202,10 @@ public class OrderSagaOrchestrator {
         LOG.warnf("Late payment: asking Pagos to refund paymentId=%s (%s) orderId=%s", paymentId, reason, orderId);
     }
 
-    /** Lee -> el dominio (Order) decide -> guarda. Order.approve/reject son idempotentes (bloque 5a). */
+    /** Aplica una transición de estado al pedido y lo guarda solo si ha cambiado. */
     private void finishOrder(UUID orderId, UnaryOperator<Order> transition) {
         Order current = loadOrder(orderId);
-        Order finished = transition.apply(current);   // ¡recoger el resultado! Order es inmutable
+        Order finished = transition.apply(current);
         if (finished.getStatus() != current.getStatus()) {
             orders.save(finished);
             LOG.infof("Order %s -> %s orderId=%s", current.getStatus(), finished.getStatus(), orderId);

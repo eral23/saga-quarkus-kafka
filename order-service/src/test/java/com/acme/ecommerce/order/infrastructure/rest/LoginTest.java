@@ -18,7 +18,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.not;
 
-/** El login: cada cliente ve SOLO sus pedidos, y quien no se identifica no ve nada. */
+/** Verifica la autenticación y que cada cliente accede solo a sus pedidos. */
 @QuarkusTest
 class LoginTest {
 
@@ -31,27 +31,27 @@ class LoginTest {
     }
 
     @Test
-    @TestSecurity(user = ROSA)                       // entra ROSA, con un pase válido
+    @TestSecurity(user = ROSA)
     void rosaCannotSeeBetosOrder() {
-        UUID betosOrder = newOrderOf(BETO);          // Beto tiene un pedido
+        UUID betosOrder = newOrderOf(BETO);
 
         given().when().get("/api/v1/orders/"+betosOrder).then().statusCode(404);
 
     }
 
     @Test
-    @TestSecurity(user = ROSA)                       // entra ROSA
+    @TestSecurity(user = ROSA)
     void rosaSeesOnlyHerOwnOrdersInTheList() {
-        newOrderOf(ROSA);                            // Rosa tiene un pedido…
-        newOrderOf(BETO);                            // …y Beto otro
+        newOrderOf(ROSA);
+        newOrderOf(BETO);
 
         given().when().get("/api/v1/orders").then().statusCode(200)
-                .body("items", not(empty()))                          // Rosa SÍ ve los suyos…
-                .body("items.customerId", everyItem(equalTo(ROSA)));  // …y TODOS son de Rosa
+                .body("items", not(empty()))
+                .body("items.customerId", everyItem(equalTo(ROSA)));
     }
 
     @Test
-    @TestSecurity(user = ROSA)                           // entra ROSA…
+    @TestSecurity(user = ROSA)
     void theOrderIsAlwaysInTheNameOfWhoLoggedIn() {
         given().contentType(ContentType.JSON)
                 .body("""
@@ -59,20 +59,20 @@ class LoginTest {
                           "customerId": "%s",
                           "currency": "PEN",
                           "items": [ {"productId": "SKU-1001", "quantity": 1, "unitPrice": 10.00} ]
-                        }""".formatted(BETO))            // …pero la traviesa pone el número de BETO
+                        }""".formatted(BETO))            // customerId de otro cliente
                 .when().post("/api/v1/orders")
                 .then().statusCode(201)
-                .body("customerId", equalTo(ROSA));      // el pedido tiene que quedar a nombre de ROSA
+                .body("customerId", equalTo(ROSA));
     }
 
     @Test
-    @TestSecurity(user = ROSA)                           // entra ROSA
+    @TestSecurity(user = ROSA)
     void rosaAndBetoCanUseTheSameChequeNumber() {
         UUID cheque = UUID.randomUUID();
-        newOrderOf(BETO, cheque);                        // Beto ya compró con ese número de cheque
+        newOrderOf(BETO, cheque);                        // misma clave, otro cliente
 
         given().contentType(ContentType.JSON)
-                .header("Idempotency-Key", cheque.toString())   // …y Rosa compra con el MISMO número
+                .header("Idempotency-Key", cheque.toString())
                 .body("""
                         {
                           "customerId": "%s",
@@ -81,17 +81,17 @@ class LoginTest {
                         }""".formatted(ROSA))
                 .when().post("/api/v1/orders")
                 .then().statusCode(201)
-                .body("customerId", equalTo(ROSA));      // a Rosa le tiene que salir SU pedido
+                .body("customerId", equalTo(ROSA));
     }
 
-    // ----------------------------------------------------------------- ayudante (ya hecho)
+    // ---------------- Métodos auxiliares ----------------
 
     @Inject
     OrderService orderService;
 
-    /** Guarda un pedido de ese cliente, y devuelve el id del pedido. */
+    /** Crea un pedido para el cliente y devuelve su identificador. */
     private UUID newOrderOf(String customer) {
-        return newOrderOf(customer, null);               // sin número de cheque
+        return newOrderOf(customer, null);
     }
 
     private UUID newOrderOf(String customer, UUID cheque) {

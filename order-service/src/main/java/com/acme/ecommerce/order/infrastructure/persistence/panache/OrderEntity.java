@@ -19,10 +19,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Entidad JPA de la tabla "orders". Solo describe CÓMO se guarda un pedido;
- * las reglas de negocio siguen viviendo en el dominio ({@code Order}).
- */
+/** Entidad JPA de la tabla {@code orders}. */
 @Entity
 @Table(name = "orders")
 public class OrderEntity {
@@ -50,7 +47,7 @@ public class OrderEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** El "número de cheque" de la compra (doble clic). Vacío en los pedidos anteriores a la V8. */
+    /** Clave de idempotencia de la compra; puede ser nula. */
     @Column(name = "idempotency_key", updatable = false)
     private UUID idempotencyKey;
 
@@ -58,16 +55,12 @@ public class OrderEntity {
     @OrderBy("id")
     private List<OrderLineEntity> lines = new ArrayList<>();
 
-    /**
-     * Bloqueo optimista: el "número de versión" del pedido. NADIE lo toca a mano, lo gestiona Hibernate.
-     * Al hacer UPDATE añade "AND version = <la que leí>": si otro guardó antes, falla en vez de pisarlo.
-     * No llega al dominio: se lee y se escribe dentro de la MISMA transacción (la entidad sigue en memoria).
-     */
+    /** Bloqueo optimista, gestionado por Hibernate. */
     @Version
     @Column(name = "version", nullable = false)
     private long version;
 
-    /** Exigido por JPA: Hibernate crea el objeto vacío y después rellena los campos. */
+    /** Requerido por JPA. */
     protected OrderEntity() {
     }
 
@@ -82,7 +75,7 @@ public class OrderEntity {
         this.updatedAt = updatedAt;
     }
 
-    /** Le pone su "número de cheque", antes de guardarlo por primera vez. */
+    /** Asigna la clave de idempotencia antes de la primera persistencia. */
     public void assignIdempotencyKey(UUID idempotencyKey) {
         this.idempotencyKey = idempotencyKey;
     }
@@ -93,7 +86,7 @@ public class OrderEntity {
         lines.add(line);
     }
 
-    /** Lo único que puede cambiar después de crear el pedido (lo usará la saga en el Módulo 4). */
+    /** Actualiza el estado del pedido; el resto de los campos es inmutable. */
     public void updateStatus(OrderStatus newStatus, Instant changedAt) {
         this.status = newStatus;
         this.updatedAt = changedAt;

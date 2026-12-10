@@ -1,8 +1,8 @@
 package com.acme.ecommerce.payment.domain.exception;
 
 /**
- * Los datos para cobrar son imposibles (importe no positivo, moneda inexistente...).
- * Es un fallo PERMANENTE: reintentar no sirve de nada, porque fallaría igual siempre.
+ * Datos de cobro no válidos, por ejemplo un importe no positivo o una moneda inexistente.
+ * Es un fallo permanente: no se reintenta.
  */
 public class InvalidPaymentException extends RuntimeException {
 

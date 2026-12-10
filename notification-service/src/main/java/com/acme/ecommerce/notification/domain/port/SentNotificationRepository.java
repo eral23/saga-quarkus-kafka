@@ -4,10 +4,10 @@ import com.acme.ecommerce.notification.domain.model.SentNotification;
 
 import java.util.UUID;
 
-/** Puerto de SALIDA: la bandeja de enviados (tabla sent_notifications). */
+/** Puerto de salida para la persistencia de las notificaciones enviadas. */
 public interface SentNotificationRepository {
 
-    /** ¿Ya le escribimos al cliente por ESTE cobro? (la butaca: paymentId, no el eventId) */
+    /** Indica si ya se notificó el reembolso de este cobro. */
     boolean alreadySentFor(UUID paymentId);
 
     void record(SentNotification notification);

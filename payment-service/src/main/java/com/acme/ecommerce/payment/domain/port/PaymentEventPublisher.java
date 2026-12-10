@@ -2,18 +2,15 @@ package com.acme.ecommerce.payment.domain.port;
 
 import com.acme.ecommerce.payment.domain.model.Payment;
 
-/**
- * Puerto de salida (Hexagonal): "anuncia el resultado de un cobro".
- * El dominio y el caso de uso no saben si detrás hay un Outbox, Kafka o una paloma mensajera.
- */
+/** Puerto de salida para publicar los resultados de los cobros. */
 public interface PaymentEventPublisher {
 
-    /** El cobro se hizo (Payment COMPLETED). */
+    /** Publica un cobro realizado. */
     void publishPaymentCompleted(Payment payment);
 
-    /** El negocio rechazó el cobro (Payment FAILED). */
+    /** Publica un cobro rechazado. */
     void publishPaymentFailed(Payment payment);
 
-    /** Se devolvió el dinero (Payment REFUNDED, bloque 7d). */
+    /** Publica un reembolso. */
     void publishPaymentRefunded(Payment payment);
 }

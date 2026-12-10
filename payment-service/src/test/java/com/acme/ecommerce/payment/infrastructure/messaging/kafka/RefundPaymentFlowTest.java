@@ -29,11 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Bloque 7d: Pagos aprende a DEVOLVER. Con Kafka de verdad: el test hace de orquestador ("cobra" y luego
- * "reembolsa") y lee lo que Pagos anuncia. Las tres respuestas de siempre:
- * devolver (COMPLETED), repetir la respuesta (ya REFUNDED) o contradicción -> DLQ (nunca se cobró).
- */
+/** Prueba el flujo de reembolso con Kafka. */
 @QuarkusTest
 class RefundPaymentFlowTest {
 
@@ -80,7 +76,7 @@ class RefundPaymentFlowTest {
         UUID orderId = charge.getOrderId();
         UUID paymentId = chargeAndWait(charge);
 
-        // Dos "reembolsa" DISTINTOS (otro commandId), como si llegaran 2 "cobrado" tardíos al orquestador.
+        // Dos solicitudes de reembolso con distinto commandId.
         orchestrator.send(orderId.toString(), aRefundPayment(orderId, paymentId));
         orchestrator.send(orderId.toString(), aRefundPayment(orderId, paymentId));
 
@@ -96,14 +92,13 @@ class RefundPaymentFlowTest {
 
     @Test
     void aChargeRepeatedAfterTheRefund_isAnsweredWithTheTruth_PaymentRefunded() {
-        // La trampa de announce(): con el if/else de antes, un recibo REFUNDED se anunciaba como PaymentFailed.
         ChargePayment charge = aChargePayment(UUID.randomUUID(), new BigDecimal("99.8000"));
         UUID orderId = charge.getOrderId();
         UUID paymentId = chargeAndWait(charge);
         orchestrator.send(orderId.toString(), aRefundPayment(orderId, paymentId));
         waitUntil(() -> paymentEvents.refundedFor(orderId).size() == 1);
 
-        orchestrator.send(orderId.toString(), aChargePayment(orderId, new BigDecimal("99.8000")));   // otro "cobra"
+        orchestrator.send(orderId.toString(), aChargePayment(orderId, new BigDecimal("99.8000")));   // segundo comando de cobro
 
         waitUntil(() -> paymentEvents.refundedFor(orderId).size() == 2);
         assertTrue(paymentEvents.failedFor(orderId).isEmpty(), "a refunded payment never lies as 'failed'");
@@ -143,9 +138,9 @@ class RefundPaymentFlowTest {
         assertEquals(0, paymentsFor(orderId));
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
-    /** Envía el "cobra", espera el "cobrado" y devuelve el paymentId que anunció Pagos. */
+    /** Realiza un cobro y devuelve su paymentId. */
     private UUID chargeAndWait(ChargePayment charge) {
         orchestrator.send(charge.getOrderId().toString(), charge);
         waitUntil(() -> !paymentEvents.completedFor(charge.getOrderId()).isEmpty());

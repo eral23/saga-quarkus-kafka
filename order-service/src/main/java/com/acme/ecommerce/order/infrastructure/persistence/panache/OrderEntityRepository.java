@@ -5,15 +5,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.UUID;
 
-/**
- * Repositorio Panache: habla en ENTIDADES ({@link OrderEntity}) y trae ya hechos
- * persist, findById, findByIdOptional, findAll, find, count, page...
- * <p>
- * Solo lo usa {@link PanacheOrderRepository}. El resto de la aplicación
- * no lo conoce: solo conoce el puerto {@code OrderRepository}.
- * <p>
- * PanacheRepositoryBase&lt;Entidad, TipoDelId&gt;: el id es UUID porque lo asigna el dominio.
- */
+/** Repositorio Panache de {@link OrderEntity}, de uso interno de {@link PanacheOrderRepository}. */
 @ApplicationScoped
 public class OrderEntityRepository implements PanacheRepositoryBase<OrderEntity, UUID> {
 }

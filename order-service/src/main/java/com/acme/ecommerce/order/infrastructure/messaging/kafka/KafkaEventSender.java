@@ -20,20 +20,13 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Lo único que sabe de Kafka: coge una nota de la bandeja de salida (un evento o un comando) y la envía por su canal.
- * Ya NO implementa el puerto OrderEventPublisher (si lo hiciera, habría DOS implementaciones
- * y CDI no sabría cuál inyectar en OrderService).
- *
- * Canales (y topics):
- * - order-created-out      -> order-created       (el evento, un solo tipo)
- * - inventory-commands-out -> inventory-commands  (ReserveStock y ReleaseStock: VARIOS tipos, por eso SpecificRecord)
- * - payment-commands-out   -> payment-commands    (ChargePayment y, desde el bloque 7d, RefundPayment: el MISMO topic,
- *                                                  así un "devuelve" nunca adelanta a su "cobra")
+ * Envía a Kafka los mensajes del Outbox, cada tipo por su canal. Los comandos dirigidos a un mismo servicio
+ * comparten topic para conservar el orden.
  */
 @ApplicationScoped
 public class KafkaEventSender {
 
-    /** Máximo que esperamos la confirmación de Kafka antes de rendirnos. */
+    /** Tiempo máximo de espera de la confirmación de Kafka. */
     private static final long SEND_TIMEOUT_SECONDS = 10;
 
     private final Emitter<Record<String, OrderCreated>> orderCreatedEmitter;
@@ -49,10 +42,7 @@ public class KafkaEventSender {
         this.paymentCommandsEmitter = paymentCommandsEmitter;
     }
 
-    /**
-     * Envía UNA nota y ESPERA (bloqueando este worker thread) a que Kafka confirme (acks=all).
-     * Si Kafka no confirma a tiempo, lanza una RuntimeException.
-     */
+    /** Envía un mensaje y espera la confirmación de Kafka. Lanza una excepción si no se recibe a tiempo. */
     public void send(String messageType, String key, byte[] payload) {
         ByteBuffer bytes = ByteBuffer.wrap(payload);
         CompletionStage<Void> kafkaAck = switch (messageType) {
@@ -73,7 +63,7 @@ public class KafkaEventSender {
                 .join();
     }
 
-    /** fromByteBuffer() lo generó Avro: el camino inverso de toByteBuffer(). */
+    /** Deserialización de un mensaje Avro. */
     @FunctionalInterface
     private interface AvroDecoder<T> {
         T decode() throws IOException;

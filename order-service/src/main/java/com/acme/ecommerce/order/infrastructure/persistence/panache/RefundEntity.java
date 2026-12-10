@@ -12,12 +12,12 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Una fila del libro de devoluciones (V7). */
+/** Entidad JPA de la tabla {@code order_refunds}. */
 @Entity
 @Table(name = "order_refunds")
 public class RefundEntity {
 
-    /** Un reembolso por pedido: la clave ES el orderId. */
+    /** La clave primaria es el identificador del pedido. */
     @Id
     @Column(name = "order_id", nullable = false, updatable = false)
     private UUID orderId;
@@ -41,10 +41,7 @@ public class RefundEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /**
-     * Bloqueo optimista: el PaymentRefunded (hilo del consumidor) y el sereno (hilo del scheduler)
-     * podrían tocar la misma página a la vez. El segundo COMMIT falla -> nada se guarda de él -> relee después.
-     */
+    /** Bloqueo optimista: el consumidor y el planificador pueden modificar el mismo reembolso a la vez. */
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -64,7 +61,7 @@ public class RefundEntity {
         this.updatedAt = updatedAt;
     }
 
-    /** La ÚNICA forma de cambiar una fila. Dirty checking: el UPDATE (con la comprobación de version) va en el COMMIT. */
+    /** Actualiza el estado del reembolso. */
     public void moveTo(RefundStatus status, Instant updatedAt, int timeouts) {
         this.status = status;
         this.updatedAt = updatedAt;

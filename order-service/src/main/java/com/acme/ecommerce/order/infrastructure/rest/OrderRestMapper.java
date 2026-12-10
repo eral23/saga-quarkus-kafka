@@ -14,10 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
-/**
- * Anti-Corruption Layer entre los DTOs generados (contrato) y el dominio.
- * Es el ÚNICO lugar que conoce ambos mundos.
- */
+/** Traduce entre los DTOs generados desde el contrato y el dominio. */
 @ApplicationScoped
 public class OrderRestMapper {
 
@@ -60,10 +57,7 @@ public class OrderRestMapper {
                 .lineTotal(line.lineTotal());
     }
 
-    /**
-     * Switch exhaustivo: si mañana el dominio añade un estado, esto deja de compilar
-     * y nos obliga a decidir conscientemente cómo exponerlo en el contrato.
-     */
+    /** Switch exhaustivo: un estado nuevo obliga a definir su equivalente en el contrato. */
     private OrderStatus toApiStatus(com.acme.ecommerce.order.domain.model.OrderStatus status) {
         return switch (status) {
             case PENDING -> OrderStatus.PENDING;

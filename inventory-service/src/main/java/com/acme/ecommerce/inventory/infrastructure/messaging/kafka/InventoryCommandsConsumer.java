@@ -12,14 +12,11 @@ import org.eclipse.microprofile.reactive.messaging.Incoming;
 import org.jboss.logging.Logger;
 
 /**
- * Adaptador de ENTRADA (Hexagonal): escucha el topic inventory-commands, donde llegan DOS tipos de comando.
- *
- * Qué pasa cuando algo falla:
- * - TRANSITORIO (la base de datos no responde, o OptimisticLockException porque otro pedido se llevó
- *   la misma unidad a la vez): @Retry lo reintenta. Cada intento abre una transacción NUEVA en el handler,
- *   así que VUELVE A LEER el estante fresco y el dominio decide otra vez.
- * - PERMANENTE (datos imposibles, o un mensaje que no es un comando): abortOn = no se reintenta.
- * - Si al final sigue fallando, la failure-strategy del canal (dead-letter-queue) lo copia a la DLQ y SIGUE.
+ * Consumidor de los comandos de inventario enviados por el orquestador.
+ * <ul>
+ * <li>Errores transitorios: se reintentan con backoff exponencial.</li>
+ * <li>Errores permanentes: se envían directamente a la DLQ.</li>
+ * </ul>
  */
 @ApplicationScoped
 public class InventoryCommandsConsumer {
@@ -33,10 +30,8 @@ public class InventoryCommandsConsumer {
     }
 
     /**
-     * El parámetro es SpecificRecord (la "madre" de todas las clases generadas por Avro): en este topic
-     * puede llegar un ReserveStock o un ReleaseStock. El deserializador mira qué esquema usó quien escribió
-     * el mensaje y crea la clase que toca; el switch con patrones (Java 21) reparte cada tipo a su método.
-     * - SIN @Transactional aquí: la transacción la abre el handler, una nueva en CADA intento.
+     * Recibe SpecificRecord porque el topic admite varios tipos de comando.
+     * La transacción se abre en el handler, una por cada intento.
      */
     @Incoming("inventory-commands-in")
     @Blocking
@@ -52,7 +47,6 @@ public class InventoryCommandsConsumer {
                 LOG.debugf("Processing ReleaseStock commandId=%s orderId=%s", release.getCommandId(), release.getOrderId());
                 handler.handle(release);
             }
-            // SpecificRecord no es "sealed" (cualquiera puede crear más tipos), así que el default es obligatorio.
             default -> throw new UnsupportedCommandException(
                     "inventory-commands does not accept " + command.getSchema().getFullName());
         }

@@ -38,7 +38,7 @@ class ReservationTest {
 
     @Test
     void oneLineShort_rejectsTheWholeOrder() {
-        // SKU-1001 sí cabe (3 de 10), SKU-2002 no (2 de 1): TODO o NADA -> rechazado entero.
+        // Una línea sin stock suficiente: se rechaza el pedido completo.
         Reservation reservation = Reservation.attempt(UUID.randomUUID(),
                 List.of(new ReservationLine("SKU-1001", 3), new ReservationLine("SKU-2002", 2)), SHELF, CLOCK);
 
@@ -59,7 +59,7 @@ class ReservationTest {
 
     @Test
     void theSameProductTwice_isAddedUp() {
-        // 6 + 5 = 11 unidades de SKU-1001, y solo hay 10: si no sumáramos, cada línea "cabría" por separado.
+        // Las cantidades del mismo producto se suman antes de comprobar el stock.
         Reservation reservation = Reservation.attempt(UUID.randomUUID(),
                 List.of(new ReservationLine("SKU-1001", 6), new ReservationLine("SKU-1001", 5)), SHELF, CLOCK);
 
@@ -100,7 +100,7 @@ class ReservationTest {
 
     @Test
     void impossibleRequests_areInvalid_notRejected() {
-        // Datos ROTOS (-> DLQ), no un "no" del negocio (-> StockRejected).
+        // Datos no válidos: excepción en lugar de rechazo.
         assertThrows(InvalidReservationException.class, () ->
                 Reservation.attempt(UUID.randomUUID(), List.of(), SHELF, CLOCK));
         assertThrows(InvalidReservationException.class, () -> new ReservationLine("SKU-1001", 0));

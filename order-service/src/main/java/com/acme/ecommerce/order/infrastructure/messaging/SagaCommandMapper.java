@@ -14,18 +14,14 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Traduce el dominio (Order) a los COMANDOS de la saga (clases generadas desde las COPIAS de los .avsc:
- * los contratos son de quien RECIBE el comando, Inventario y Pagos).
- * Vive en "messaging" y no en "messaging.kafka": no sabe nada de Kafka, solo traduce.
- */
+/** Convierte el dominio en los comandos Avro de la saga. */
 @ApplicationScoped
 public class SagaCommandMapper {
 
-    /** El contrato fija SIEMPRE 4 decimales para el dinero: decimal(19, 4). */
+    /** Escala definida en el contrato Avro: decimal(19, 4). */
     static final int AVRO_MONEY_SCALE = 4;
 
-    /** Solo productos y cantidades: a Inventario los precios no le importan (contrato mínimo). */
+    /** Incluye únicamente productos y cantidades. */
     public ReserveStock toReserveStock(Order order, UUID commandId, Instant issuedAt) {
         Objects.requireNonNull(order, "order must not be null");
         return ReserveStock.newBuilder()
@@ -53,7 +49,6 @@ public class SagaCommandMapper {
                 .build();
     }
 
-    /** Sin líneas: el ticket del guardarropa. Inventario ya sabe qué apartó (es su fuente de verdad). */
     public ReleaseStock toReleaseStock(UUID orderId, UUID commandId, Instant issuedAt) {
         Objects.requireNonNull(orderId, "orderId must not be null");
         return ReleaseStock.newBuilder()
@@ -63,7 +58,7 @@ public class SagaCommandMapper {
                 .build();
     }
 
-    /** Sin importe: quien sabe cuánto cobró es quien cobró (Pagos). Basta con decir QUÉ cobro devolver. */
+    /** No incluye el importe: payment-service es la fuente de verdad del cobro. */
     public RefundPayment toRefundPayment(Refund refund, UUID commandId, Instant issuedAt) {
         Objects.requireNonNull(refund, "refund must not be null");
         return RefundPayment.newBuilder()
@@ -75,7 +70,7 @@ public class SagaCommandMapper {
                 .build();
     }
 
-    /** 99.8 -> 99.8000. setScale SIN redondeo: si sobrara un decimal, excepción en vez de cambiar el importe. */
+    /** Ajusta la escala del importe sin redondear. */
     private static BigDecimal toAvroMoney(BigDecimal amount) {
         return amount.setScale(AVRO_MONEY_SCALE);
     }

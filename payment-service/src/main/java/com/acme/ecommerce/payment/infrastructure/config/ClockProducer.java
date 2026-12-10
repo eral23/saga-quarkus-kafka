@@ -8,15 +8,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 
-/**
- * Expone un Clock como bean CDI (inyectable y simulable en tests).
- * Sí, es igual que el de order-service: en microservicios, un poco de código repetido
- * es mejor que una librería compartida que ate a los dos servicios.
- */
+/** Expone un Clock como bean CDI, lo que permite sustituirlo en las pruebas. */
 @ApplicationScoped
 public class ClockProducer {
 
-    /** Reloj UTC en microsegundos: PostgreSQL guarda timestamps con 6 decimales. */
+    /** Precisión de microsegundos, igual que los timestamps de PostgreSQL. */
     @Produces
     @Singleton
     Clock clock() {

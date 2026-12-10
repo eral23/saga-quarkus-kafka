@@ -14,17 +14,14 @@ import java.util.concurrent.Future;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * El doble clic en "Comprar": Rosa pulsa dos veces, y tiene que salir UN solo pedido.
- * Cada compra lleva su "número de cheque" (la cabecera Idempotency-Key): mismo número = misma compra.
- */
+/** Verifica que dos peticiones con la misma clave de idempotencia generan un único pedido. */
 @QuarkusTest
-@TestSecurity(user = "3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b")   // "eres Rosa": un pase de mentira
+@TestSecurity(user = "3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b")
 class DoubleClickTest {
 
     @Test
     void twoClicksWithTheSameNumber_createOnlyOneOrder() {
-        UUID number = UUID.randomUUID();   // el número de cheque de ESTA compra
+        UUID number = UUID.randomUUID();
         String first = buy(number);
         String second = buy(number);
 
@@ -38,11 +35,11 @@ class DoubleClickTest {
         try {
             for (int round = 0; round < 5; round++) {
                 UUID number = UUID.randomUUID();
-                CountDownLatch go = new CountDownLatch(1);          // el pistoletazo de salida
+                CountDownLatch go = new CountDownLatch(1);
                 Future<String> first = twoFingers.submit(() -> { go.await(); return buy(number); });
                 Future<String> second = twoFingers.submit(() -> { go.await(); return buy(number); });
 
-                go.countDown();                                       // ¡ya! los dos a la vez
+                go.countDown();                                       // ambas peticiones a la vez
 
                 assertEquals(first.get(), second.get());
             }
@@ -51,9 +48,9 @@ class DoubleClickTest {
         }
     }
 
-    // ----------------------------------------------------------------- ayudante (ya hecho)
+    // ---------------- Métodos auxiliares ----------------
 
-    /** Pulsa "Comprar" con ese número de cheque, y devuelve el id del pedido que contesta el sistema. */
+    /** Crea un pedido con la clave indicada y devuelve su identificador. */
     private static String buy(UUID number) {
         return given()
                 .contentType(ContentType.JSON)

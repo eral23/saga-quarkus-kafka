@@ -1,8 +1,8 @@
-# Ensena lo que lleva escrito un pase (token JWT). No hace falta ninguna clave: el pase se puede LEER.
+# Muestra el contenido de un token JWT.
 # Uso:  .\ver-pase.ps1 $ROSA
 param([Parameter(Mandatory = $true)] [string] $Pase)
 
-# Un pase son tres trozos separados por puntos:  cabecera . DATOS . firma
+# Un JWT tiene tres partes: cabecera.datos.firma
 $datos = $Pase.Split('.')[1].Replace('-', '+').Replace('_', '/')
 $datos = $datos.PadRight($datos.Length + (4 - $datos.Length % 4) % 4, '=')
 $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($datos)) | ConvertFrom-Json

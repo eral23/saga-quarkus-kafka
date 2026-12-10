@@ -54,18 +54,17 @@ class OptimisticLockingTest {
 
         RuntimeException failure = assertThrows(RuntimeException.class, () ->
                 QuarkusTransaction.requiringNew().run(() -> {
-                    // YO leo el pedido: PENDING, versión 0.
+                    // Primera lectura: versión 0.
                     Order mine = orderRepository.findById(orderId).orElseThrow();
 
-                    // Mientras tanto, OTRO (otro hilo, otra instancia) lo aprueba y hace COMMIT -> versión 1.
+                    // Otra transacción modifica el pedido: versión 1.
                     QuarkusTransaction.requiringNew().run(() -> {
                         Order theirs = orderRepository.findById(orderId).orElseThrow();
                         orderRepository.save(theirs.approve(clock));
                     });
 
-                    // Yo sigo creyendo que está PENDING, así que el dominio me deja rechazarlo...
+                    // Guardar sobre la versión anterior provoca el conflicto.
                     orderRepository.save(mine.reject(clock));
-                    // ...pero al hacer COMMIT: UPDATE ... WHERE id = ? AND version = 0 -> 0 filas -> excepción.
                 }));
 
         assertTrue(causedBy(failure, OptimisticLockException.class), "expected an optimistic lock failure, got: " + failure);

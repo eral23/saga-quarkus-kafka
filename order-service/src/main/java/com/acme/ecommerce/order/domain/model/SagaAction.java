@@ -1,32 +1,26 @@
 package com.acme.ecommerce.order.domain.model;
 
-/**
- * Lo que el director tiene que HACER después de leer una noticia. El dominio solo DECIDE la acción;
- * quien la ejecuta (enviar un comando, aprobar el pedido...) es el orquestador, en la capa de aplicación.
- */
+/** Acciones que el orquestador debe ejecutar tras una transición de la saga. */
 public enum SagaAction {
 
-    /** Enviar ReserveStock a Inventario (el primer paso). */
+    /** Solicitar la reserva de stock. */
     RESERVE_STOCK,
 
-    /** Enviar ChargePayment a Pagos. */
+    /** Solicitar el cobro. */
     CHARGE_PAYMENT,
 
-    /** Enviar ReleaseStock a Inventario (compensación). */
+    /** Solicitar la liberación del stock (compensación). */
     RELEASE_STOCK,
 
-    /** Aprobar el pedido (fin feliz). */
+    /** Aprobar el pedido. */
     APPROVE_ORDER,
 
-    /** Rechazar el pedido (fin triste). */
+    /** Rechazar el pedido. */
     REJECT_ORDER,
 
-    /**
-     * Bloque 7d: llegó un cobro TARDÍO para un pedido que se está rechazando (el sereno ya se había rendido).
-     * Abrir una página en el libro de devoluciones (si no existe ya) y enviar RefundPayment a Pagos (compensación).
-     */
+    /** Solicitar el reembolso de un cobro tardío (compensación). */
     REFUND_PAYMENT,
 
-    /** Nada: era una noticia REPETIDA (Kafka la entregó otra vez, o el participante repitió su respuesta). */
+    /** Sin acción: evento repetido. */
     NONE
 }

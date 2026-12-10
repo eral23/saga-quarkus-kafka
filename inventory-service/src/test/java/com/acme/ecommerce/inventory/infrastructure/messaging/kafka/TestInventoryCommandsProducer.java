@@ -6,10 +6,7 @@ import org.apache.avro.specific.SpecificRecord;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
 
-/**
- * SOLO para tests: hace de "orquestador" y publica comandos en inventory-commands,
- * para comprobar cómo reacciona el consumidor de Inventario.
- */
+/** Simula los comandos del orquestador durante las pruebas. */
 @ApplicationScoped
 public class TestInventoryCommandsProducer {
 

@@ -17,11 +17,7 @@
         <skipITs>true</skipITs>
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
 
-        <!-- Avro: opciones de la generación de clases desde src/main/avro/*.avsc (igual que en order-service)
-             - decimal -> BigDecimal exacto (por defecto sería un ByteBuffer: bytes "en crudo").
-             - sin setters: un evento es un hecho del pasado y no se modifica.
-             Van AQUÍ y no en application.properties porque "mvn clean quarkus:dev" genera las clases
-             sin leer application.properties. Si las cambias, ejecuta "mvn clean". -->
+        <!-- Opciones de generación de clases Avro. Se definen aquí porque quarkus:dev no las lee de application.properties. -->
         <avro.codegen.enableDecimalLogicalType>true</avro.codegen.enableDecimalLogicalType>
         <avro.codegen.createSetters>false</avro.codegen.createSetters>
     </properties>
@@ -43,7 +39,7 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
         </dependency>
-        <!-- Base de datos PROPIA de Pagos (database per service): Hibernate ORM + Panache, driver y migraciones -->
+        <!-- Persistencia y migraciones -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-hibernate-orm-panache</artifactId>
@@ -56,22 +52,22 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-flyway</artifactId>
         </dependency>
-        <!-- Kafka (cliente + canales de mensajería) -->
+        <!-- Mensajería con Kafka -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-messaging-kafka</artifactId>
         </dependency>
-        <!-- Avro + Apicurio Schema Registry (deserializador y generación de clases desde .avsc) -->
+        <!-- Avro y Schema Registry -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-apicurio-registry-avro</artifactId>
         </dependency>
-        <!-- Reintentos (@Retry, @ExponentialBackoff) para los fallos TRANSITORIOS del consumidor -->
+        <!-- Tolerancia a fallos -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-smallrye-fault-tolerance</artifactId>
         </dependency>
-        <!-- @Scheduled: el "cartero" del Outbox (OutboxRelay) revisa la bandeja de salida cada segundo -->
+        <!-- Tareas programadas -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-scheduler</artifactId>

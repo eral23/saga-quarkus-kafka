@@ -11,15 +11,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Adaptador de salida (Hexagonal): implementa el puerto RefundRepository con Panache. El archivero del 2º libro. */
+/** Implementación de {@link RefundRepository} con Panache. */
 @ApplicationScoped
 public class PanacheRefundRepository implements RefundRepository {
 
-    /**
-     * Los reembolsos PENDING parados desde antes de ?1. PENDING va como LITERAL (no como parámetro), igual que en
-     * PanacheOrderSagaRepository: así PostgreSQL puede demostrar que la consulta encaja con el índice parcial de V7
-     * (ix_order_refunds_pending ... WHERE status = 'PENDING') y usarlo.
-     */
+    /** PENDING se escribe como literal para que PostgreSQL pueda usar el índice parcial ix_order_refunds_pending. */
     private static final String STUCK = "status = com.acme.ecommerce.order.domain.model.RefundStatus.PENDING "
             + "and updatedAt < ?1";
 
@@ -50,7 +46,7 @@ public class PanacheRefundRepository implements RefundRepository {
         if (limit <= 0) {
             throw new IllegalArgumentException("limit must be positive");
         }
-        return entities.find(STUCK, Sort.ascending("updatedAt"), cutoff)   // los más antiguos primero
+        return entities.find(STUCK, Sort.ascending("updatedAt"), cutoff)
                 .page(0, limit)
                 .list()
                 .stream()

@@ -16,16 +16,11 @@ import org.eclipse.microprofile.faulttolerance.Retry;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 
 /**
- * Adaptador de ENTRADA (Hexagonal): la vuelta de la saga. Escucha a Pagos y pasa cada evento al handler.
- *
- * Qué pasa cuando algo falla:
- * - PASAJERO (p. ej. OptimisticLockException: "tu foto del pedido es vieja", o la BD no responde):
- *   @Retry lo reintenta (0,5 s -> 1 s -> 2 s). Cada intento es una transacción NUEVA que vuelve a leer.
- * - PERMANENTE (abortOn): el pedido o su saga no existen, o la noticia es imposible
- *   (p. ej. un PaymentCompleted que la saga nunca pidió: 🚨 la alarma de Ana).
- *   Reintentar no lo arregla: va directo a la DLQ.
- * - Si al final sigue fallando, la failure-strategy del canal (dead-letter-queue) copia el mensaje a la DLQ
- *   y el consumidor SIGUE con los demás.
+ * Consumidor de las respuestas de payment-service.
+ * <ul>
+ * <li>Errores transitorios: se reintentan con backoff exponencial.</li>
+ * <li>Errores permanentes: se envían directamente a la DLQ.</li>
+ * </ul>
  */
 @ApplicationScoped
 public class PaymentEventsConsumer {
@@ -54,10 +49,7 @@ public class PaymentEventsConsumer {
         handler.handle(event);
     }
 
-    /**
-     * Bloque 7d: Pagos devolvió el dinero. PERMANENTE: un reembolso que nunca pedimos (RefundNotFoundException)
-     * o de OTRO cobro (IllegalRefundStateException) -> directo a la DLQ, sin reintentos.
-     */
+    /** Confirmación de un reembolso. */
     @Incoming("payment-refunded-in")
     @Blocking
     @Retry(maxRetries = 3, delay = 500, abortOn = {RefundNotFoundException.class, IllegalRefundStateException.class})

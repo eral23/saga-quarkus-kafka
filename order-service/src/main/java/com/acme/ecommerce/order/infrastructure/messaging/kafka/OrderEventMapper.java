@@ -9,14 +9,11 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Traduce el dominio (Order) al contrato del evento (OrderCreated, generado desde order-created.avsc).
- * Es el mismo papel que OrderRestMapper (HTTP) y OrderEntityMapper (base de datos), pero para Kafka.
- */
+/** Convierte un pedido del dominio en el evento OrderCreated. */
 @ApplicationScoped
 public class OrderEventMapper {
 
-    /** El contrato fija SIEMPRE 4 decimales para el dinero: decimal(19, 4). */
+    /** Escala definida en el contrato Avro: decimal(19, 4). */
     static final int AVRO_MONEY_SCALE = 4;
 
     public OrderCreated toOrderCreated(Order order, UUID eventId) {
@@ -39,11 +36,7 @@ public class OrderEventMapper {
                 .build();
     }
 
-    /**
-     * 49.90 -> 49.9000 (mismo valor, escrito con 4 decimales, como pide el contrato).
-     * setScale SIN modo de redondeo: si algún día sobrara un decimal, lanza una excepción
-     * en vez de cambiar el importe a escondidas.
-     */
+    /** Ajusta la escala del importe sin redondear. */
     private static BigDecimal toAvroMoney(BigDecimal amount) {
         return amount.setScale(AVRO_MONEY_SCALE);
     }

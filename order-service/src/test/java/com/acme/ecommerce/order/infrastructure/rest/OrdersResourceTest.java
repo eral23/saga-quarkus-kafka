@@ -24,7 +24,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
 @QuarkusTest
-@TestSecurity(user = OrdersResourceTest.ROSA)   // "eres Rosa": un pase de mentira
+@TestSecurity(user = OrdersResourceTest.ROSA)
 class OrdersResourceTest {
 
     static final String ROSA = "3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b";

@@ -12,13 +12,13 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** SOLO para tests: hace de "order-service" y lee lo que Pagos publica, para que los tests lo comprueben. */
+/** Lee los eventos publicados por payment-service durante las pruebas. */
 @ApplicationScoped
 public class TestPaymentEventsReader {
 
     private final List<ConsumerRecord<String, PaymentCompleted>> completed = new CopyOnWriteArrayList<>();
     private final List<ConsumerRecord<String, PaymentFailed>> failed = new CopyOnWriteArrayList<>();
-    private final List<ConsumerRecord<String, PaymentRefunded>> refunded = new CopyOnWriteArrayList<>();   // bloque 7d
+    private final List<ConsumerRecord<String, PaymentRefunded>> refunded = new CopyOnWriteArrayList<>();
 
     @Incoming("test-payment-completed-in")
     public void onPaymentCompleted(ConsumerRecord<String, PaymentCompleted> record) {

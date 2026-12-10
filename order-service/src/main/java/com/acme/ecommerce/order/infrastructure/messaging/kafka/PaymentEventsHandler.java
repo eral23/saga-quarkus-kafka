@@ -14,11 +14,8 @@ import java.time.Clock;
 import java.util.UUID;
 
 /**
- * Procesa UNA respuesta de Pagos dentro de UNA transacción: comprobar el Inbox + avisar al director + apuntar.
- * Desde el bloque 6e, quien decide qué pasa con el pedido es el ORQUESTADOR (la saga), no este handler:
- * en la coreografía (bloque 5), un PaymentCompleted aprobaba el pedido directamente.
- * Está en una clase APARTE del consumidor para que cada reintento (@Retry del consumidor)
- * abra una transacción NUEVA y lea la saga OTRA VEZ (la foto actual, no la vieja).
+ * Procesa un evento de payment-service en una única transacción: Inbox, saga y Outbox.
+ * Es independiente del consumidor para que cada reintento abra una transacción nueva.
  */
 @ApplicationScoped
 public class PaymentEventsHandler {
@@ -53,8 +50,6 @@ public class PaymentEventsHandler {
         if (isDuplicate(event.getEventId(), EventTypes.PAYMENT_FAILED, event.getOrderId())) {
             return;
         }
-        // reason es para el CÓDIGO: la saga lo guarda como motivo (cualquier motivo, incluido UNKNOWN, compensa).
-        // detail es para las PERSONAS: va al log, nunca a un if.
         LOG.infof("Payment failed for orderId=%s reason=%s detail=%s",
                 event.getOrderId(), event.getReason(), event.getDetail());
 
@@ -63,7 +58,7 @@ public class PaymentEventsHandler {
         inbox.markProcessed(event.getEventId(), EventTypes.PAYMENT_FAILED, clock.instant());
     }
 
-    /** Bloque 7d: Pagos confirma que devolvió el dinero de un cobro tardío -> la página del libro de devoluciones, DONE. */
+    /** Procesa la confirmación de un reembolso. */
     @Transactional
     public void handle(PaymentRefunded event) {
         if (isDuplicate(event.getEventId(), EventTypes.PAYMENT_REFUNDED, event.getOrderId())) {
@@ -77,7 +72,7 @@ public class PaymentEventsHandler {
         inbox.markProcessed(event.getEventId(), EventTypes.PAYMENT_REFUNDED, clock.instant());
     }
 
-    /** Primera defensa (Inbox): ¿ya procesé ESTE mensaje (mismo eventId)? */
+    /** Comprueba en el Inbox si el evento ya fue procesado. */
     private boolean isDuplicate(UUID eventId, String eventType, UUID orderId) {
         if (inbox.alreadyProcessed(eventId)) {
             LOG.infof("Duplicate %s ignored eventId=%s orderId=%s", eventType, eventId, orderId);

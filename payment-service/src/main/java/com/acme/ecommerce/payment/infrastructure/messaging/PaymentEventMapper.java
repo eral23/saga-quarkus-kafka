@@ -12,15 +12,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Traduce el dominio (Payment) a los contratos de los eventos (generados desde los .avsc).
- * Está en el paquete "messaging" y NO en "kafka": no usa nada de Kafka, solo traduce.
- * (En order-service, OrderEventMapper está en "kafka": es el olor que encontramos en el repaso.)
- */
+/** Convierte los pagos del dominio en eventos Avro. */
 @ApplicationScoped
 public class PaymentEventMapper {
 
-    /** El contrato fija SIEMPRE 4 decimales para el dinero: decimal(19, 4). */
+    /** Escala definida en el contrato Avro: decimal(19, 4). */
     static final int AVRO_MONEY_SCALE = 4;
 
     public PaymentCompleted toPaymentCompleted(Payment payment, UUID eventId) {
@@ -49,10 +45,7 @@ public class PaymentEventMapper {
                 .build();
     }
 
-    /**
-     * Bloque 7d: el dinero se devolvió. occurredAt = CUÁNDO SE DEVOLVIÓ (no cuándo se cobró).
-     * Lleva el customerId para que notification-service pueda avisar al cliente por correo.
-     */
+    /** occurredAt corresponde a la fecha del reembolso. */
     public PaymentRefunded toPaymentRefunded(Payment payment, UUID eventId) {
         Instant refundedAt = payment.getRefundedAt()
                 .orElseThrow(() -> new IllegalArgumentException("Payment " + payment.getId() + " is not REFUNDED"));
@@ -67,17 +60,14 @@ public class PaymentEventMapper {
                 .build();
     }
 
-    /**
-     * Dominio -> contrato. Un switch EXHAUSTIVO (sin default): si mañana alguien añade CUSTOMER_BLOCKED
-     * a DeclineReason y se olvida del contrato, esto NO COMPILA. El compilador nos recuerda el .avsc.
-     */
+    /** Switch exhaustivo: un motivo nuevo obliga a definir su equivalente en el contrato. */
     static PaymentFailureReason toContract(DeclineReason reason) {
         return switch (reason) {
             case AMOUNT_LIMIT_EXCEEDED -> PaymentFailureReason.AMOUNT_LIMIT_EXCEEDED;
         };
     }
 
-    /** Texto para PERSONAS (logs, soporte). El código de los consumidores decide con "reason", nunca con esto. */
+    /** Descripción legible del rechazo, solo informativa. */
     private static String detailOf(Payment payment, DeclineReason reason) {
         String amount = payment.getAmount().toPlainString() + " " + payment.getCurrency().getCurrencyCode();
         return switch (reason) {
@@ -85,7 +75,7 @@ public class PaymentEventMapper {
         };
     }
 
-    /** 115.3 -> 115.3000. setScale SIN redondeo: si sobrara un decimal, excepción en vez de cambiar el importe. */
+    /** Ajusta la escala del importe sin redondear. */
     private static BigDecimal toAvroMoney(BigDecimal amount) {
         return amount.setScale(AVRO_MONEY_SCALE);
     }

@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** SOLO para tests: hace de "orquestador" y lee las respuestas de Inventario, EN EL ORDEN en que llegan. */
+/** Lee las respuestas de inventory-service, en orden de llegada, durante las pruebas. */
 @ApplicationScoped
 public class TestInventoryEventsReader {
 

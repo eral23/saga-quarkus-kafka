@@ -3,10 +3,9 @@ package com.acme.ecommerce.order.domain.model;
 import java.util.Objects;
 
 /**
- * El resultado de leer una noticia: en qué paso queda la saga y qué hay que HACER ahora.
- *
- * @param saga   la saga después de la noticia (la MISMA si no cambió nada)
- * @param action lo que el orquestador debe ejecutar (NONE si era una noticia repetida)
+ * Resultado de procesar un evento de la saga.
+ * @param saga   estado de la saga tras el evento
+ * @param action acción que debe ejecutar el orquestador
  */
 public record SagaTransition(OrderSaga saga, SagaAction action) {
 
@@ -15,7 +14,7 @@ public record SagaTransition(OrderSaga saga, SagaAction action) {
         Objects.requireNonNull(action, "action must not be null");
     }
 
-    /** ¿Hay algo que hacer (y que guardar)? */
+    /** Indica si hay una acción que ejecutar. */
     public boolean hasAction() {
         return action != SagaAction.NONE;
     }

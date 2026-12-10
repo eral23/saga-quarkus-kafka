@@ -15,11 +15,8 @@ import org.jboss.logging.Logger;
 import java.time.Clock;
 
 /**
- * La SECRETARIA de Notificaciones: con cada "Pagos devolvió el dinero", avisa al cliente UNA vez.
- * Su ruta: ¿ya le escribí por este cobro? -> ¿a qué correo? -> redactar -> ENVIAR -> APUNTAR.
- *
- * Está en una clase APARTE del consumidor (que tiene @Retry): así cada reintento abre una transacción NUEVA
- * (las muñecas rusas: Retry por fuera, Transactional por dentro).
+ * Notifica al cliente el reembolso de un cobro, una sola vez por cobro.
+ * Es independiente del consumidor para que cada reintento abra una transacción nueva.
  */
 @ApplicationScoped
 public class RefundNotificationService {
@@ -44,22 +41,17 @@ public class RefundNotificationService {
 
     @Transactional
     public void notifyRefund(RefundedPayment refund) {
-        // ① ¿Ya le escribí por ESTE cobro? Se pregunta por el paymentId (la butaca), no por el eventId (la entrada):
-        //    Pagos contesta con un eventId NUEVO cada vez que repite su respuesta (p. ej. a un reenvío del sereno).
-        //    La butaca para también el MISMO evento repetido: mismo evento = mismo paymentId.
+        // Se comprueba por paymentId: un mismo reembolso puede llegar con distintos eventId.
         if (sentTray.alreadySentFor(refund.paymentId())) {
             LOG.infof("Refund email already sent for paymentId=%s orderId=%s: eventId=%s ignored",
                     refund.paymentId(), refund.orderId(), refund.eventId());
             return;
         }
 
-        // ② ¿A qué correo? ③ Redactar (si un dato es imposible -> InvalidNotificationException -> DLQ).
         String recipient = directory.emailOf(refund.customerId());
         Email email = RefundEmail.compose(refund, recipient, subjectTemplate);
 
-        // ④ ENVIAR primero... ⑤ ...y APUNTAR después (el INSERT llega a la base de datos con el COMMIT).
-        //    Si el servicio se cae entre ④ y ⑤, Kafka vuelve a entregar el evento y el cliente recibe un correo
-        //    repetido. Al revés (apuntar -> enviar) el riesgo sería un cliente SIN correo: "mejor dos que ninguno".
+        // Se envía antes de registrar: ante un fallo es preferible un correo repetido a uno perdido.
         sender.send(email);
         sentTray.record(new SentNotification(refund.eventId(), refund.orderId(), refund.paymentId(),
                 recipient, email.subject(), clock.instant()));

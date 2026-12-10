@@ -82,7 +82,7 @@ class InventoryCommandsConsumerTest {
         ReserveStock command = aReserveStock(orderId, apples, 2);
         String key = orderId.toString();
 
-        // 3 copias del MISMO mensaje (mismo commandId): Kafka entrega "al menos una vez".
+        // Mismo mensaje entregado tres veces.
         orchestrator.send(key, command);
         orchestrator.send(key, command);
         orchestrator.send(key, command);
@@ -99,7 +99,7 @@ class InventoryCommandsConsumerTest {
         UUID orderId = UUID.randomUUID();
         String key = orderId.toString();
 
-        // Mismo topic + misma key = misma partición: el Release NO puede adelantarse al Reserve.
+        // La misma clave garantiza el orden de los comandos.
         orchestrator.send(key, aReserveStock(orderId, apples, 4));
         orchestrator.send(key, aReleaseStock(orderId));
 
@@ -127,10 +127,10 @@ class InventoryCommandsConsumerTest {
         String apples = aProductWith(10);
         UUID orderId = UUID.randomUUID();
         String key = orderId.toString();
-        ReserveStock poison = aReserveStock(orderId, apples, 0);   // cantidad 0: datos IMPOSIBLES
+        ReserveStock poison = aReserveStock(orderId, apples, 0);   // cantidad no válida
 
         orchestrator.send(key, poison);
-        waitBehindSentinel(key);   // si el centinela se procesa, el veneno NO bloqueó la partición
+        waitBehindSentinel(key);   // la partición no quedó bloqueada
 
         assertEquals(10, available(apples));
         assertEquals(0, reservationsFor(orderId));
@@ -147,7 +147,7 @@ class InventoryCommandsConsumerTest {
     void aMessageThatIsNotACommand_goesToTheDlq() {
         UUID orderId = UUID.randomUUID();
         String key = orderId.toString();
-        // Un EVENTO publicado por error en el topic de COMANDOS.
+        // Evento publicado por error en un topic de comandos.
         StockReserved wrongTopic = StockReserved.newBuilder()
                 .setEventId(UUID.randomUUID())
                 .setOccurredAt(Instant.now().truncatedTo(ChronoUnit.MICROS))
@@ -174,7 +174,7 @@ class InventoryCommandsConsumerTest {
 
         String artifacts = registryArtifacts();
 
-        // TopicRecordIdStrategy: "<topic>-<Tipo>", y el grupo es el namespace del contrato.
+        // TopicRecordIdStrategy: contrato "<topic>-<tipo>", agrupado por el namespace.
         for (String expected : List.of("inventory-commands-ReserveStock", "inventory-commands-ReleaseStock",
                 "inventory-events-StockReserved", "inventory-events-StockReleased",
                 "com.acme.ecommerce.inventory.events", "com.acme.ecommerce.inventory.commands")) {
@@ -183,12 +183,11 @@ class InventoryCommandsConsumerTest {
         assertFalse(artifacts.contains("inventory-events-value"), "no single 'one contract per topic' artifact");
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
     /**
-     * Un "centinela" (🧹 el coche escoba): OTRO pedido enviado con la MISMA key -> misma partición ->
-     * se procesa DESPUÉS de los mensajes anteriores. Cuando el centinela ya tiene reserva, los anteriores
-     * ya se procesaron (orden garantizado dentro de una partición).
+     * Envía otro mensaje con la misma clave y espera a que se procese. Al compartir partición, confirma que los
+     * anteriores ya se procesaron.
      */
     private void waitBehindSentinel(String key) {
         UUID sentinelOrder = UUID.randomUUID();
@@ -218,7 +217,7 @@ class InventoryCommandsConsumerTest {
         return QuarkusTransaction.requiringNew().call(() -> outbox.count("messageKey", orderId.toString()));
     }
 
-    /** Lista de contratos del Apicurio de Dev Services (la misma API REST que usa el lab). */
+    /** Contratos registrados en Apicurio. */
     private static String registryArtifacts() throws Exception {
         String url = ConfigProvider.getConfig()
                 .getValue("mp.messaging.connector.smallrye-kafka.apicurio.registry.url", String.class);

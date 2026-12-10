@@ -10,10 +10,8 @@ import java.util.UUID;
 public class OutboxEventRepository implements PanacheRepositoryBase<OutboxEventEntity, UUID> {
 
     /**
-     * Coge los eventos PENDIENTES más antiguos y los BLOQUEA hasta el final de la transacción.
-     * - FOR UPDATE: nadie más puede tocar estas filas mientras las enviamos.
-     * - SKIP LOCKED: si otra instancia del servicio ya bloqueó alguna, nos la saltamos
-     *   (ni esperamos ni la enviamos dos veces).
+     * Obtiene y bloquea los mensajes pendientes más antiguos. SKIP LOCKED evita que varias instancias procesen los
+     * mismos mensajes a la vez.
      */
     @SuppressWarnings("unchecked")
     public List<OutboxEventEntity> lockNextPending(int limit) {

@@ -16,7 +16,7 @@ import java.util.UUID;
 @Table(name = "order_sagas")
 public class OrderSagaEntity {
 
-    /** Una saga por pedido: la clave ES el orderId. */
+    /** La clave primaria es el identificador del pedido. */
     @Id
     @Column(name = "order_id", nullable = false, updatable = false)
     private UUID orderId;
@@ -34,14 +34,11 @@ public class OrderSagaEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** Bloque 7c (V6): cuántas veces el sereno encontró la página parada EN EL PASO ACTUAL. */
+    /** Timeouts acumulados en el paso actual. */
     @Column(name = "timeouts", nullable = false)
     private int timeouts;
 
-    /**
-     * Bloqueo optimista: las respuestas llegan por TOPICS distintos (inventory-events, payment-completed...),
-     * así que dos hilos distintos podrían tocar la misma saga a la vez. El segundo COMMIT falla -> @Retry -> relee.
-     */
+    /** Bloqueo optimista: eventos de distintos topics pueden modificar la misma saga a la vez. */
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -60,7 +57,7 @@ public class OrderSagaEntity {
         this.timeouts = timeouts;
     }
 
-    /** Dirty checking: el UPDATE (con la comprobación de version) se hace en el COMMIT. */
+    /** Actualiza el estado de la saga. */
     public void moveTo(SagaStep step, String rejectionReason, Instant updatedAt, int timeouts) {
         this.step = step;
         this.rejectionReason = rejectionReason;

@@ -39,7 +39,7 @@ class OrderSagaRepositoryTest {
     void creatingAnOrder_opensItsPageInTheNotebook() {
         UUID orderId = aNewOrder();
 
-        // createOrder arranca la saga en SU MISMA transacción (bloque 6e-2).
+        // La saga se crea en la misma transacción que el pedido.
         OrderSagaEntity stored = QuarkusTransaction.requiringNew().call(() -> entities.findById(orderId));
         assertEquals(SagaStep.RESERVING_STOCK, stored.getStep());
         assertEquals(0, stored.getVersion());
@@ -49,7 +49,7 @@ class OrderSagaRepositoryTest {
     void theSagaRemembersItsStep_acrossTransactions() {
         UUID orderId = aNewOrder();
 
-        // Otra transacción (como si fuera otro mensaje, otro hilo... u Order Service reiniciado):
+        // Segunda transacción, independiente de la anterior.
         QuarkusTransaction.requiringNew().run(() -> {
             OrderSaga reserving = sagas.findByOrderId(orderId).orElseThrow();
             assertEquals(SagaStep.RESERVING_STOCK, reserving.getStep());
@@ -67,7 +67,7 @@ class OrderSagaRepositoryTest {
 
         QuarkusTransaction.requiringNew().run(() -> {
             OrderSaga charging = sagas.findByOrderId(orderId).orElseThrow().onStockReserved(clock).saga();
-            sagas.save(charging.onTimeout(clock).saga().onTimeout(clock).saga());   // dos visitas del sereno
+            sagas.save(charging.onTimeout(clock).saga().onTimeout(clock).saga());   // dos timeouts
         });
 
         OrderSaga stored = QuarkusTransaction.requiringNew().call(() -> sagas.findByOrderId(orderId).orElseThrow());
@@ -84,7 +84,7 @@ class OrderSagaRepositoryTest {
             sagas.save(reserving.onStockReserved(clock).saga().onPaymentCompleted(clock).saga());   // APPROVED
         });
 
-        // "Dentro de una hora": todo lo que esté abierto ahora estará parado.
+        // Con un corte futuro, toda saga abierta se considera detenida.
         Instant inOneHour = clock.instant().plusSeconds(3600);
         List<OrderSaga> stuck = QuarkusTransaction.requiringNew().call(() -> sagas.findStuck(inOneHour, 1000));
         List<UUID> ids = stuck.stream().map(OrderSaga::getOrderId).toList();
@@ -96,7 +96,7 @@ class OrderSagaRepositoryTest {
             assertFalse(stuck.get(i).getUpdatedAt().isBefore(stuck.get(i - 1).getUpdatedAt()), "oldest first");
         }
 
-        // Con un corte en el PASADO, la nuestra (recién movida) no está parada.
+        // Con un corte pasado, la saga recién modificada no lo está.
         Instant aMinuteAgo = clock.instant().minusSeconds(60);
         List<UUID> notYet = QuarkusTransaction.requiringNew().call(() ->
                 sagas.findStuck(aMinuteAgo, 1000).stream().map(OrderSaga::getOrderId).toList());

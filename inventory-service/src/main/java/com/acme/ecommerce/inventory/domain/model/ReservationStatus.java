@@ -1,14 +1,14 @@
 package com.acme.ecommerce.inventory.domain.model;
 
-/** En qué punto está la reserva de un pedido. */
+/** Estados de una reserva. */
 public enum ReservationStatus {
 
-    /** Las unidades están APARTADAS para el pedido (ya no se pueden vender a otro). */
+    /** Stock apartado para el pedido. */
     RESERVED,
 
-    /** No se apartó NADA (todo o nada): faltaba stock o algún producto no existe. */
+    /** Reserva rechazada: no se apartó stock. */
     REJECTED,
 
-    /** Las unidades volvieron al estante (compensación). También la "lápida" de un pedido sin reserva. */
+    /** Stock liberado (compensación). */
     RELEASED
 }

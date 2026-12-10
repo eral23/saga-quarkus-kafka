@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** La plantilla del correo: qué dice, cómo escribe el dinero y qué datos rechaza. Sin Quarkus, sin Kafka. */
+/** Pruebas unitarias de la composición del correo. */
 class RefundEmailTest {
 
     private static final UUID ORDER = UUID.fromString("11111111-1111-1111-1111-111111111111");

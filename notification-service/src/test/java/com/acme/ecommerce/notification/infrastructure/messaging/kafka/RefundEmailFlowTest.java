@@ -24,11 +24,7 @@ import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Bloque 7d-6: Notificaciones avisa al cliente cuando Pagos le devuelve el dinero. Con Kafka de verdad:
- * el test hace de Pagos (publica PaymentRefunded) y mira el buzón SIMULADO (MockMailbox) y la bandeja de enviados.
- * Regla: un cobro devuelto = UN correo, llegue el evento como llegue.
- */
+/** Prueba la notificación de reembolsos con Kafka: un único correo por cobro. */
 @QuarkusTest
 class RefundEmailFlowTest {
 
@@ -79,8 +75,7 @@ class RefundEmailFlowTest {
 
     @Test
     void pagosRepeatsItsAnswer_withANewEventId_stillSendsOnlyOneEmail() {
-        // Pagos contesta con un eventId NUEVO cada vez que le repiten "reembolsa" (p. ej. un reenvío del sereno):
-        // la entrada (eventId) es otra, pero la butaca (paymentId) es la misma.
+        // Mismo cobro con distinto eventId.
         PaymentRefunded first = aPaymentRefunded("99.8000", "PEN");
         PaymentRefunded repeated = PaymentRefunded.newBuilder(first).setEventId(UUID.randomUUID()).build();
 
@@ -110,19 +105,16 @@ class RefundEmailFlowTest {
         assertEquals(0, rowsFor(poisoned));
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
-    /**
-     * El "coche escoba": otro reembolso con la MISMA key -> la misma partición -> se procesa DETRÁS de los anteriores.
-     * Cuando su correo llega, sabemos que los mensajes de delante ya se procesaron (bien, repetidos o a la DLQ).
-     */
+    /** Envía otro mensaje con la misma clave: al compartir partición, se procesa después de los anteriores. */
     private void sendTheBroomWagonBehind(PaymentRefunded ahead) {
         PaymentRefunded broomWagon = aPaymentRefunded("1.0000", "PEN");
         pagos.send(ahead.getOrderId().toString(), broomWagon);
         waitUntil(() -> rowsFor(broomWagon) == 1);
     }
 
-    /** La misma regla que el directorio falso: así comprobamos también la dirección. */
+    /** Dirección esperada según el directorio simulado. */
     private static String addressOf(PaymentRefunded refund) {
         return "cliente-" + refund.getCustomerId() + "@example.com";
     }

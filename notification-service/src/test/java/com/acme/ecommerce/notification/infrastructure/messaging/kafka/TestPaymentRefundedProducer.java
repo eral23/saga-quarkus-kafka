@@ -6,7 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
 
-/** SOLO para tests: hace de "Pagos" y publica PaymentRefunded en el topic payment-refunded. */
+/** Simula los eventos de payment-service durante las pruebas. */
 @ApplicationScoped
 public class TestPaymentRefundedProducer {
 
@@ -16,7 +16,7 @@ public class TestPaymentRefundedProducer {
         this.emitter = emitter;
     }
 
-    /** Como Pagos: key = orderId. Envía y espera la confirmación de Kafka. */
+    /** Envía y espera la confirmación de Kafka. */
     public void send(PaymentRefunded event) {
         send(event.getOrderId().toString(), event);
     }

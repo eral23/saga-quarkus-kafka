@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Adaptador de salida (Hexagonal): implementa el puerto ReservationRepository con Panache. */
+/** Implementación de {@link ReservationRepository} con Panache. */
 @ApplicationScoped
 public class PanacheReservationRepository implements ReservationRepository {
 

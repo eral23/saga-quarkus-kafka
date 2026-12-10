@@ -16,10 +16,7 @@ import java.nio.ByteBuffer;
 import java.time.Clock;
 import java.util.UUID;
 
-/**
- * Adaptador de salida (Hexagonal): "responder" = dejar el evento en la bandeja de salida (outbox_events),
- * EN LA MISMA TRANSACCIÓN que el cambio de stock. El cartero (OutboxRelay, bloque 6c-2) lo llevará a Kafka.
- */
+/** Publica los eventos de inventario mediante el patrón Outbox. */
 @ApplicationScoped
 public class OutboxInventoryEventPublisher implements InventoryEventPublisher {
 
@@ -35,7 +32,7 @@ public class OutboxInventoryEventPublisher implements InventoryEventPublisher {
         this.clock = clock;
     }
 
-    /** MANDATORY: sin la transacción del caso de uso, falla en el acto (el evento debe guardarse JUNTO al stock). */
+    /** Requiere una transacción activa: el evento debe guardarse junto con el cambio de stock. */
     @Override
     @Transactional(Transactional.TxType.MANDATORY)
     public void publishStockReserved(Reservation reservation) {
@@ -60,12 +57,7 @@ public class OutboxInventoryEventPublisher implements InventoryEventPublisher {
                 toAvroBytes(event::toByteBuffer, event.getEventId()));
     }
 
-    /**
-     * key = orderId (lo pide el contrato): así TODAS las respuestas de un pedido van a la misma partición
-     * de inventory-events y llegan en orden (StockReserved antes que StockReleased).
-     * created_at = AHORA (cuándo se escribió la nota), no occurredAt: el relay envía por orden de llegada a la
-     * bandeja, y una respuesta REPETIDA lleva el occurredAt antiguo del hecho.
-     */
+    /** El orderId se usa como clave de Kafka. La fecha de creación es la actual, para conservar el orden de envío. */
     private void store(UUID eventId, Reservation reservation, String eventType, byte[] payload) {
         outbox.persist(new OutboxEventEntity(
                 eventId,
@@ -77,7 +69,7 @@ public class OutboxInventoryEventPublisher implements InventoryEventPublisher {
                 clock.instant()));
     }
 
-    /** Lo que hace toByteBuffer() (lo generó Avro en cada clase de evento): convertir el evento en bytes. */
+    /** Serialización de un mensaje Avro. */
     @FunctionalInterface
     private interface AvroEncoder {
         ByteBuffer encode() throws IOException;

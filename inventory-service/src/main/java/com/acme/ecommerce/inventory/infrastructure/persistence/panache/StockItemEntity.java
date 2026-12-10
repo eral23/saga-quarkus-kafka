@@ -10,7 +10,7 @@ import jakarta.persistence.Version;
 @Table(name = "stock_items")
 public class StockItemEntity {
 
-    /** El SKU es la clave: lo elige el catálogo, no lo inventamos nosotros. */
+    /** SKU del producto. */
     @Id
     @Column(name = "product_id", nullable = false, updatable = false, length = 40)
     private String productId;
@@ -18,11 +18,7 @@ public class StockItemEntity {
     @Column(name = "available", nullable = false)
     private int available;
 
-    /**
-     * Bloqueo OPTIMISTA (como en orders, bloque 5b): UPDATE ... WHERE product_id = ? AND version = ?
-     * Aquí sí habrá carreras de verdad: dos pedidos DISTINTOS (en particiones distintas, en hilos distintos)
-     * pueden querer la última unidad del MISMO producto a la vez.
-     */
+    /** Bloqueo optimista: pedidos distintos pueden competir por el mismo producto. */
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -36,7 +32,7 @@ public class StockItemEntity {
         this.available = available;
     }
 
-    /** Dirty checking: el UPDATE (con la comprobación de version) se hace en el COMMIT. */
+    /** Actualiza el stock disponible. */
     public void updateAvailable(int available) {
         this.available = available;
     }

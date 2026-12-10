@@ -72,7 +72,7 @@ class OrderSagaTest {
     void repeatedNews_changesNothing_andDoesNothing() {
         OrderSaga charging = OrderSaga.start(UUID.randomUUID(), CLOCK).saga().onStockReserved(CLOCK).saga();
 
-        // Inventario repite su StockReserved (otro eventId): NO hay que cobrar dos veces.
+        // StockReserved repetido: no debe generar un segundo cobro.
         SagaTransition repeated = charging.onStockReserved(CLOCK);
 
         assertSame(charging, repeated.saga());
@@ -85,12 +85,11 @@ class OrderSagaTest {
         OrderSaga reserving = OrderSaga.start(UUID.randomUUID(), CLOCK).saga();
         OrderSaga approved = reserving.onStockReserved(CLOCK).saga().onPaymentCompleted(CLOCK).saga();
 
-        // Un cobro que NUNCA pedimos (aún estamos reservando).
+        // Cobro no solicitado.
         IllegalSagaTransitionException unasked = assertThrows(IllegalSagaTransitionException.class,
                 () -> reserving.onPaymentCompleted(CLOCK));
         assertTrue(unasked.getMessage().contains("cannot accept PaymentCompleted in step RESERVING_STOCK"));
 
-        // Alguien devuelve el stock de un pedido YA aprobado.
         assertThrows(IllegalSagaTransitionException.class, () -> approved.onStockReleased(CLOCK));
     }
 
@@ -99,11 +98,11 @@ class OrderSagaTest {
         OrderSaga charging = OrderSaga.start(UUID.randomUUID(), CLOCK).saga().onStockReserved(CLOCK).saga();
         OrderSaga releasing = charging;
         for (int visit = 0; visit <= OrderSaga.MAX_PAYMENT_RETRIES; visit++) {
-            releasing = releasing.onTimeout(LATER).saga();   // 3 preguntas y, a la 4ª visita, se rinde
+            releasing = releasing.onTimeout(LATER).saga();
         }
         assertEquals(SagaStep.RELEASING_STOCK, releasing.getStep());
 
-        // Rosa: el sereno se rindió... y ahora llega "cobrados 99,80". Bloque 7d: el dinero tiene que volver.
+        // Cobro recibido después de iniciar la compensación.
         SagaTransition late = releasing.onPaymentCompleted(LATER);
 
         assertEquals(SagaAction.REFUND_PAYMENT, late.action());
@@ -113,8 +112,8 @@ class OrderSagaTest {
     @Test
     void aLatePayment_afterTheOrderWasRejected_alsoAsksForARefund() {
         OrderSaga rejected = OrderSaga.start(UUID.randomUUID(), CLOCK).saga()
-                .onTimeout(LATER).saga()        // reservando sin respuesta -> devuelve por si acaso
-                .onStockReleased(LATER).saga(); // -> REJECTED
+                .onTimeout(LATER).saga()
+                .onStockReleased(LATER).saga();
         assertEquals(SagaStep.REJECTED, rejected.getStep());
 
         SagaTransition late = rejected.onPaymentCompleted(LATER);
@@ -123,9 +122,8 @@ class OrderSagaTest {
         assertSame(rejected, late.saga(), "REJECTED stays REJECTED (the roof): the refund goes to ANOTHER notebook");
     }
 
-    // ------------------------------------------------------------------ bloque 7c: el SERENO (timeouts)
+    // ---------------- Timeouts ----------------
 
-    /** 20 minutos después: la hora a la que el sereno encuentra la página parada. */
     private static final Clock LATER = Clock.fixed(Instant.parse("2026-11-26T10:20:00Z"), ZoneOffset.UTC);
 
     @Test
@@ -139,7 +137,6 @@ class OrderSagaTest {
         assertEquals("timeout: stock", timedOut.saga().getRejectionReason().orElseThrow());
         assertEquals(Instant.parse("2026-11-26T10:20:00Z"), timedOut.saga().getUpdatedAt(), "the page moved");
 
-        // Cuando Inventario confirma (devolvió algo o dejó una lápida), el pedido se rechaza con ese motivo.
         SagaTransition released = timedOut.saga().onStockReleased(LATER);
         assertEquals(SagaStep.REJECTED, released.saga().getStep());
         assertEquals("timeout: stock", released.saga().getRejectionReason().orElseThrow());
@@ -149,7 +146,6 @@ class OrderSagaTest {
     void timeoutWhileCharging_asksPagosAgain_threeTimes_thenGivesUp() {
         OrderSaga saga = OrderSaga.start(UUID.randomUUID(), CLOCK).saga().onStockReserved(CLOCK).saga();
 
-        // Rendirse es CARO (si sí cobró, habría que reembolsar): primero pregunta otra vez.
         for (int visit = 1; visit <= OrderSaga.MAX_PAYMENT_RETRIES; visit++) {
             SagaTransition askAgain = saga.onTimeout(LATER);
             assertEquals(SagaStep.CHARGING_PAYMENT, askAgain.saga().getStep(), "still charging at visit " + visit);
@@ -206,7 +202,7 @@ class OrderSagaTest {
 
     @Test
     void isStuck_onlyForOpenPages_thatHaveNotMovedSinceTheCutoff() {
-        OrderSaga reserving = OrderSaga.start(UUID.randomUUID(), CLOCK).saga();   // se movió a las 10:00
+        OrderSaga reserving = OrderSaga.start(UUID.randomUUID(), CLOCK).saga();
         OrderSaga approved = reserving.onStockReserved(CLOCK).saga().onPaymentCompleted(CLOCK).saga();
 
         assertTrue(reserving.isStuck(Instant.parse("2026-11-26T10:00:01Z")));
@@ -216,8 +212,7 @@ class OrderSagaTest {
 
     @Test
     void aLateStockRejected_afterTheWatchmanGaveUp_isHarmless() {
-        // Antes del sereno esto era una contradicción. Ahora puede pasar: el sereno pidió devolver el stock
-        // y DESPUÉS llegó, tarde, el "no había stock". No se apartó nada: nada que hacer (y nada de DLQ).
+        // StockRejected recibido después del timeout: no se reservó stock.
         OrderSaga releasing = OrderSaga.start(UUID.randomUUID(), CLOCK).saga().onTimeout(LATER).saga();
 
         SagaTransition late = releasing.onStockRejected("OUT_OF_STOCK", LATER);

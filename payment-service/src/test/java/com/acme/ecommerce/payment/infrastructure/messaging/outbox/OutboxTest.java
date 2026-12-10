@@ -24,7 +24,7 @@ class OutboxTest {
         Payment payment = Payment.charge(UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, "PEN",
                 new BigDecimal("5000"), Clock.systemUTC());
 
-        // MANDATORY: sin la transacción del caso de uso, el Outbox se niega a guardar el evento.
+        // Sin transacción activa debe fallar.
         assertThrows(TransactionalException.class, () -> eventPublisher.publishPaymentCompleted(payment));
     }
 }

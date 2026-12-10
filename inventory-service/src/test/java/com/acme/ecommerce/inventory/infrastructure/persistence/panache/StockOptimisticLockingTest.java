@@ -31,18 +31,17 @@ class StockOptimisticLockingTest {
 
         RuntimeException failure = assertThrows(RuntimeException.class, () ->
                 QuarkusTransaction.requiringNew().run(() -> {
-                    // Pedido A lee el estante: queda 1 unidad (versión 0).
+                    // Primera lectura: 1 unidad, versión 0.
                     StockItem mine = stock.findByProductIds(List.of(product)).get(product);
 
-                    // Mientras tanto, el pedido B (otro hilo, otra partición) se lleva esa unidad y hace COMMIT.
+                    // Otra transacción reserva la última unidad.
                     QuarkusTransaction.requiringNew().run(() -> {
                         StockItem theirs = stock.findByProductIds(List.of(product)).get(product);
                         stock.save(theirs.take(1));
                     });
 
-                    // A sigue viendo 1 unidad, así que el dominio le deja cogerla...
+                    // Guardar sobre la versión anterior provoca el conflicto.
                     stock.save(mine.take(1));
-                    // ...pero al hacer COMMIT: UPDATE ... WHERE product_id = ? AND version = 0 -> 0 filas -> excepción.
                 }));
 
         assertTrue(causedBy(failure, OptimisticLockException.class), "expected an optimistic lock failure, got: " + failure);

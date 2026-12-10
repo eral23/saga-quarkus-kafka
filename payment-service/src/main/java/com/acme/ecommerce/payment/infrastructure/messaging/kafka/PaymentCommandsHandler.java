@@ -14,9 +14,8 @@ import org.jboss.logging.Logger;
 import java.time.Clock;
 
 /**
- * Cumple UN comando dentro de UNA transacción: comprobar la libreta + cobrar + apuntar.
- * El sello del Inbox y la respuesta del Outbox van JUNTOS (si hay sello, hay respuesta).
- * Está en una clase APARTE del consumidor para que cada reintento (@Retry) abra una transacción NUEVA.
+ * Procesa un comando en una única transacción: Inbox, cobro y Outbox.
+ * Es independiente del consumidor para que cada reintento abra una transacción nueva.
  */
 @ApplicationScoped
 public class PaymentCommandsHandler {
@@ -35,8 +34,7 @@ public class PaymentCommandsHandler {
 
     @Transactional
     public void handle(ChargePayment command) {
-        // Primera defensa (Inbox): ¿ya cumplí ESTE mensaje (mismo commandId)? Entonces la respuesta
-        // ya está en el Outbox (se guardó en la misma transacción que el sello): no hay que repetirla.
+        // Comando ya procesado: su respuesta se guardó en el Outbox.
         if (inbox.alreadyProcessed(command.getCommandId())) {
             LOG.infof("Duplicate ChargePayment ignored commandId=%s orderId=%s", command.getCommandId(), command.getOrderId());
             return;
@@ -51,7 +49,7 @@ public class PaymentCommandsHandler {
         inbox.markProcessed(command.getCommandId(), CommandTypes.CHARGE_PAYMENT, clock.instant());
     }
 
-    /** Bloque 7d: "reembolsa". Las MISMAS dos defensas: el Inbox (mismo commandId) y el estado del recibo. */
+    /** Procesa un reembolso. */
     @Transactional
     public void handle(RefundPayment command) {
         if (inbox.alreadyProcessed(command.getCommandId())) {

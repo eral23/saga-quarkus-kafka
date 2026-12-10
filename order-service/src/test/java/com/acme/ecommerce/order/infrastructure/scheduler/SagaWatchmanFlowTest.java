@@ -38,9 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * El SERENO (bloque 7c) con Kafka de verdad. Los tests hacen de Inventario y de Pagos, y a veces... NO contestan.
- * En vez de esperar 15 minutos, llaman al sereno a mano: {@code watchman.patrol(ahora + 16 min)}.
- * (En %test la ronda automática está apagada: order.saga.watchman.interval=off.)
+ * Prueba la gestión de timeouts con Kafka, simulando el paso del tiempo.
+ * La ejecución automática está desactivada en el perfil de pruebas.
  */
 @QuarkusTest
 class SagaWatchmanFlowTest {
@@ -82,18 +81,18 @@ class SagaWatchmanFlowTest {
     void reservingWithoutAnswer_theWatchmanReleasesJustInCase_thenTheOrderIsRejected() {
         UUID orderId = aNewOrder();
         waitUntil(() -> commands.reserveStockFor(orderId).size() == 1);
-        // ... e Inventario NO contesta (la orden acabó en su DLQ, por ejemplo).
+        // Sin respuesta de inventory-service.
 
         watchman.patrol(sixteenMinutesLater());
 
-        // "No sé si apartó" -> "devuelve" (seguro en los dos mundos).
+        // Timeout en la reserva: se libera el stock.
         waitUntil(() -> commands.releaseStockFor(orderId).size() == 1);
         OrderSagaEntity saga = sagaOf(orderId);
         assertEquals(SagaStep.RELEASING_STOCK, saga.getStep());
         assertEquals("timeout: stock", saga.getRejectionReason());
         assertEquals(OrderStatus.PENDING, statusOf(orderId), "rejected only when Inventory confirms");
 
-        inventory.send(orderId.toString(), aStockReleased(orderId));   // devolvió (o dejó una lápida)
+        inventory.send(orderId.toString(), aStockReleased(orderId));
         waitUntil(() -> statusOf(orderId) == OrderStatus.REJECTED);
         assertEquals(SagaStep.REJECTED, sagaOf(orderId).getStep());
     }
@@ -104,11 +103,11 @@ class SagaWatchmanFlowTest {
         waitUntil(() -> commands.reserveStockFor(orderId).size() == 1);
         inventory.send(orderId.toString(), aStockReserved(orderId));
         waitUntil(() -> commands.chargePaymentFor(orderId).size() == 1);
-        // ... y Pagos NO contesta.
+        // Sin respuesta de payment-service.
 
         watchman.patrol(sixteenMinutesLater());
 
-        // Rendirse es caro: PREGUNTA OTRA VEZ (Pagos cobra una sola vez por pedido y repite su respuesta).
+        // Se reintenta el cobro.
         waitUntil(() -> commands.chargePaymentFor(orderId).size() == 2);
         OrderSagaEntity saga = sagaOf(orderId);
         assertEquals(SagaStep.CHARGING_PAYMENT, saga.getStep());
@@ -127,13 +126,12 @@ class SagaWatchmanFlowTest {
         inventory.send(orderId.toString(), aStockReserved(orderId));
         waitUntil(() -> commands.chargePaymentFor(orderId).size() == 1);
 
-        // Sin números mágicos: las preguntas salen de la REGLA del dominio (OrderSaga.MAX_PAYMENT_RETRIES).
         for (int retry = 1; retry <= OrderSaga.MAX_PAYMENT_RETRIES; retry++) {
             watchman.patrol(sixteenMinutesLater());
             int expected = 1 + retry;
             waitUntil(() -> commands.chargePaymentFor(orderId).size() == expected);
         }
-        watchman.patrol(sixteenMinutesLater());   // la visita siguiente: se rinde
+        watchman.patrol(sixteenMinutesLater());   // reintentos agotados
 
         waitUntil(() -> commands.releaseStockFor(orderId).size() == 1);
         assertEquals(1 + OrderSaga.MAX_PAYMENT_RETRIES, commands.chargePaymentFor(orderId).size(),
@@ -153,11 +151,11 @@ class SagaWatchmanFlowTest {
         watchman.patrol(sixteenMinutesLater());
         waitUntil(() -> commands.releaseStockFor(orderId).size() == 1);
 
-        // Inventario se despierta y contesta TARDE a la primera orden: "no había stock".
+        // Respuesta tardía de inventory-service.
         StockRejected late = aStockRejected(orderId);
         inventory.send(orderId.toString(), late);
 
-        // Antes del bloque 7c era una "contradicción" (-> DLQ). Ahora: tardía, nada que hacer.
+        // Se ignora por ser tardía.
         waitUntil(() -> processed(late.getEventId()));
         assertTrue(dlq.findInventory(orderId.toString()).isEmpty(), "a late answer is not an alarm");
         assertEquals(SagaStep.RELEASING_STOCK, sagaOf(orderId).getStep());
@@ -173,8 +171,7 @@ class SagaWatchmanFlowTest {
         waitUntil(() -> commands.reserveStockFor(orderId).size() == 1);
         OrderSagaEntity before = sagaOf(orderId);
 
-        // La lista del sereno es una FOTO hecha con un corte ANTERIOR a la última vez que la página se movió
-        // (mientras él caminaba, llegó una respuesta). Ana NO se fía de la foto: relee la página y comprueba.
+        // Corte anterior a la última modificación: no debe reprocesarse.
         Instant cutoffOfAnOldList = before.getUpdatedAt().minusSeconds(1);
         orchestrator.onTimeout(orderId, cutoffOfAnOldList);
 
@@ -185,14 +182,14 @@ class SagaWatchmanFlowTest {
         assertEquals(0, outboxNotes(orderId, CommandTypes.RELEASE_STOCK), "no 'devuelve' in the outbox");
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
     private long outboxNotes(UUID orderId, String type) {
         return QuarkusTransaction.requiringNew().call(() ->
                 outbox.count("aggregateId = ?1 and eventType = ?2", orderId, type));
     }
 
-    /** "Han pasado 16 minutos" (el timeout es de 15): sin esperarlos. */
+    /** Instante posterior al timeout de 15 minutos. */
     private static Instant sixteenMinutesLater() {
         return Instant.now().plus(Duration.ofMinutes(16));
     }

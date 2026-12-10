@@ -13,10 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Aggregate Root del pedido. Java puro: sin anotaciones de JPA, Jackson ni Avro.
- * Toda regla de negocio del pedido vive aquí, no en la entidad Panache ni en el DTO.
- */
+/** Aggregate root del pedido. Contiene las reglas de negocio y no depende de ningún framework. */
 public final class Order {
 
     private final UUID id;
@@ -40,10 +37,7 @@ public final class Order {
         this.updatedAt = updatedAt;
     }
 
-    /**
-     * Factory method: única forma de crear un pedido nuevo. Garantiza las invariantes
-     * y que todo pedido nazca en estado PENDING (inicio de la saga).
-     */
+    /** Crea un pedido nuevo en estado PENDING validando sus invariantes. */
     public static Order create(UUID customerId, String currencyCode, List<OrderLine> lines, Clock clock) {
         Objects.requireNonNull(customerId, "customerId must not be null");
         Objects.requireNonNull(lines, "lines must not be null");
@@ -70,11 +64,7 @@ public final class Order {
                 total, OrderStatus.PENDING, now, now);
     }
 
-    /**
-     * Reconstruye un pedido que YA existe (p. ej. leído de la base de datos).
-     * A diferencia de {@link #create}: no inventa id, fechas ni estado (usa los guardados)
-     * y no vuelve a aplicar las reglas de creación, porque esas reglas pueden cambiar con el tiempo.
-     */
+    /** Reconstruye un pedido persistido, sin aplicar de nuevo las reglas de creación. */
     public static Order restore(UUID id, UUID customerId, String currencyCode, List<OrderLine> lines,
                                 BigDecimal totalAmount, OrderStatus status, Instant createdAt, Instant updatedAt) {
         Objects.requireNonNull(id, "id must not be null");
@@ -88,8 +78,7 @@ public final class Order {
 
         Currency currency = Currency.getInstance(currencyCode);
         int fractionDigits = currency.getDefaultFractionDigits();
-        // La BD guarda 4 decimales (49.9000): se devuelven a la escala de la moneda (49.90).
-        // setScale sin redondeo: si hubiera un decimal real de más, falla en vez de cambiar el importe.
+        // La base de datos guarda 4 decimales: se restaura la escala de la moneda, sin redondear el importe.
         List<OrderLine> restoredLines = lines.stream()
                 .map(line -> new OrderLine(line.productId(), line.quantity(), line.unitPrice().setScale(fractionDigits)))
                 .toList();
@@ -97,22 +86,14 @@ public final class Order {
                 totalAmount.setScale(fractionDigits), status, createdAt, updatedAt);
     }
 
-    // ----------------------------------------------------------------------------------
-    // Saga: el resultado del pago mueve el pedido. Solo se sale de PENDING, y una sola vez.
-    //
-    //              ┌──> APPROVED   (PaymentCompleted)
-    //   PENDING ───┤
-    //              └──> REJECTED   (PaymentFailed)
-    //
-    // El pedido es inmutable: cada cambio devuelve un Order NUEVO (como BigDecimal.add).
-    // ----------------------------------------------------------------------------------
+    // Transiciones permitidas: PENDING -> APPROVED o REJECTED. Cada cambio devuelve una nueva instancia.
 
-    /** Pagos cobró: el pedido queda APROBADO. */
+    /** Aprueba el pedido. */
     public Order approve(Clock clock) {
         return moveTo(OrderStatus.APPROVED, clock);
     }
 
-    /** Pagos no pudo cobrar: el pedido queda RECHAZADO. */
+    /** Rechaza el pedido. */
     public Order reject(Clock clock) {
         return moveTo(OrderStatus.REJECTED, clock);
     }
@@ -120,11 +101,10 @@ public final class Order {
     private Order moveTo(OrderStatus target, Clock clock) {
         Objects.requireNonNull(clock, "clock must not be null");
         if (status == target) {
-            // La MISMA noticia dos veces no cambia nada (idempotente): 2ª defensa, detrás del Inbox.
+            // Operación idempotente ante eventos repetidos.
             return this;
         }
         if (status != OrderStatus.PENDING) {
-            // APPROVED -> REJECTED, REJECTED -> APPROVED, CANCELLED -> ...: imposible en esta saga.
             throw new IllegalOrderStateException(id, status, target);
         }
         return new Order(id, customerId, currency, lines, totalAmount, target, createdAt, clock.instant());

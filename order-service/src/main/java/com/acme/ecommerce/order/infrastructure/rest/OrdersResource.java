@@ -17,15 +17,7 @@ import org.eclipse.microprofile.faulttolerance.Retry;
 import java.net.URI;
 import java.util.UUID;
 
-/**
- * Adaptador de entrada REST. Implementa la interfaz GENERADA desde el contrato:
- * - Rutas, verbos, media types y validaciones vienen de OrdersApi (no se repiten aquí).
- * - Si el contrato cambia y esta clase no se adapta, el build falla en compilación.
- *
- * Los métodos devuelven Response (tipo no reactivo) => Quarkus REST los ejecuta
- * en un worker thread automáticamente; no hace falta @Blocking.
- */
-// La cerradura: para entrar aquí hay que enseñar el pase.
+/** Adaptador REST. Implementa la interfaz generada desde el contrato OpenAPI. */
 @Authenticated
 @ApplicationScoped
 public class OrdersResource implements OrdersApi {
@@ -43,7 +35,7 @@ public class OrdersResource implements OrdersApi {
         this.identity = identity;
     }
 
-    // Dos clics a la vez: si otro guardó antes el mismo número, VUELVE A INTENTARLO (y entonces ya lo encontrará).
+    // Reintenta si una petición concurrente registró antes la misma clave de idempotencia.
     @Retry(maxRetries = 1, retryOn = DuplicatePurchaseException.class)
     @Override
     public Response createOrder(CreateOrderRequest createOrderRequest, UUID idempotencyKey) {
@@ -69,7 +61,7 @@ public class OrdersResource implements OrdersApi {
         return Response.ok(mapper.toPage(result), MediaType.APPLICATION_JSON_TYPE).build();
     }
 
-    /** Quién ha entrado: lo dice el PASE, no la página (en APEX sería :APP_USER). */
+    /** Identificador del cliente autenticado, obtenido del token. */
     private UUID loggedInCustomer() {
         return UUID.fromString(identity.getPrincipal().getName());
     }

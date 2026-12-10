@@ -84,7 +84,7 @@ class InventoryServiceTest {
         ReserveStockCommand command = new ReserveStockCommand(orderId, List.of(new ReservationLine(apples, 2)));
 
         inventory.reserveStock(command);
-        inventory.reserveStock(command);   // OTRO comando (otro commandId en Kafka) para el MISMO pedido
+        inventory.reserveStock(command);   // otro comando para el mismo pedido
 
         assertEquals(8, available(apples), "the occupied seat: the second command must NOT take 2 more");
         assertEquals(List.of("StockReserved", "StockReserved"), answersFor(orderId), "...but it answers again");
@@ -125,17 +125,17 @@ class InventoryServiceTest {
         String apples = aProductWith(10);
         UUID orderId = UUID.randomUUID();
 
-        inventory.releaseStock(orderId);   // p. ej. su ReserveStock acabó en la DLQ...
-        inventory.reserveStock(new ReserveStockCommand(orderId, List.of(new ReservationLine(apples, 2))));   // ...y alguien lo reenvía
+        inventory.releaseStock(orderId);   // liberación sin reserva previa
+        inventory.reserveStock(new ReserveStockCommand(orderId, List.of(new ReservationLine(apples, 2))));   // reserva recibida más tarde
 
         assertEquals(10, available(apples), "no stock is held for a dead order");
         assertEquals(ReservationStatus.RELEASED, reservationOf(orderId).getStatus());
         assertEquals(List.of("StockReleased", "StockReleased"), answersFor(orderId));
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
-    /** Cada test crea SUS productos (con un SKU único), así los tests no dependen unos de otros. */
+    /** Crea un producto con un SKU único para aislar cada prueba. */
     private String aProductWith(int available) {
         String productId = "TEST-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         QuarkusTransaction.requiringNew().run(() -> stockItems.persist(new StockItemEntity(productId, available)));

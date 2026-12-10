@@ -37,7 +37,7 @@ public class PaymentEntity {
     @Column(name = "status", nullable = false, length = 20)
     private PaymentStatus status;
 
-    /** Solo en los cobros FAILED (la base de datos lo vigila con ck_payments_decline_reason). */
+    /** Solo en cobros FAILED. */
     @Enumerated(EnumType.STRING)
     @Column(name = "decline_reason", updatable = false, length = 50)
     private DeclineReason declineReason;
@@ -45,7 +45,7 @@ public class PaymentEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    /** Solo en los cobros REFUNDED (bloque 7d; la base de datos lo vigila con ck_payments_refunded_at). */
+    /** Solo en cobros REFUNDED. */
     @Column(name = "refunded_at")
     private Instant refundedAt;
 
@@ -66,10 +66,7 @@ public class PaymentEntity {
         this.refundedAt = refundedAt;
     }
 
-    /**
-     * Lo ÚNICO que puede cambiar de un cobro guardado (bloque 7d): su estado y la fecha de devolución
-     * (COMPLETED -> REFUNDED). El resto de columnas son updatable = false. Lo guarda el dirty checking en el COMMIT.
-     */
+    /** Actualiza el estado del cobro; el resto de los campos es inmutable. */
     public void changeStatus(PaymentStatus status, Instant refundedAt) {
         this.status = status;
         this.refundedAt = refundedAt;

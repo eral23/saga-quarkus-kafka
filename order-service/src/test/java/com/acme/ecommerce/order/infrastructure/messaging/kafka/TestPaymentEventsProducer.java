@@ -8,10 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
 
-/**
- * SOLO para tests: hace de "payment-service" y publica PaymentCompleted / PaymentFailed / PaymentRefunded (7d),
- * para comprobar cómo reacciona el consumidor de Order Service.
- */
+/** Simula las respuestas de payment-service durante las pruebas. */
 @ApplicationScoped
 public class TestPaymentEventsProducer {
 

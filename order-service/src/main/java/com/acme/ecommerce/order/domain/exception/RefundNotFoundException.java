@@ -2,10 +2,7 @@ package com.acme.ecommerce.order.domain.exception;
 
 import java.util.UUID;
 
-/**
- * Llegó un PaymentRefunded para un pedido que NO tiene página en el libro de devoluciones: nunca pedimos
- * ese reembolso. Fallo PERMANENTE: reintentar no hace aparecer la página -> DLQ.
- */
+/** Confirmación de un reembolso que no fue solicitado. Es un fallo permanente: se envía a la DLQ. */
 public class RefundNotFoundException extends DomainException {
 
     private final UUID orderId;

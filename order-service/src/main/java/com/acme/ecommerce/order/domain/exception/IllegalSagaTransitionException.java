@@ -4,12 +4,7 @@ import com.acme.ecommerce.order.domain.model.SagaStep;
 
 import java.util.UUID;
 
-/**
- * Llegó a la saga una noticia IMPOSIBLE en su paso actual (p. ej. un PaymentCompleted cuando nunca pedimos cobrar).
- * No es una noticia repetida (esas se ignoran): es una CONTRADICCIÓN.
- * Fallo PERMANENTE: reintentar no la arregla -> DLQ, para que una persona lo revise.
- * (Desde el bloque 7d, un cobro que llega TARDE a un pedido que se rechaza ya no es un error: es un reembolso.)
- */
+/** Evento incompatible con el paso actual de la saga. Es un fallo permanente: se envía a la DLQ. */
 public class IllegalSagaTransitionException extends DomainException {
 
     private final UUID orderId;

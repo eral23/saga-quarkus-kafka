@@ -2,10 +2,7 @@ package com.acme.ecommerce.notification.domain.model;
 
 import java.util.Objects;
 
-/**
- * Un correo ya redactado: a quién, el asunto y el texto. Inmutable.
- * No sabe NADA de cómo se envía (eso es el puerto EmailSender).
- */
+/** Correo listo para enviar. */
 public record Email(String to, String subject, String text) {
 
     public Email {

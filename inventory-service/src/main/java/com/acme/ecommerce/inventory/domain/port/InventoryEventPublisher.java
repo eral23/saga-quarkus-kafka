@@ -2,18 +2,15 @@ package com.acme.ecommerce.inventory.domain.port;
 
 import com.acme.ecommerce.inventory.domain.model.Reservation;
 
-/**
- * Puerto de salida (Hexagonal): "responde al orquestador".
- * El dominio y el caso de uso no saben si detrás hay un Outbox, Kafka o una paloma mensajera.
- */
+/** Puerto de salida para responder al orquestador. */
 public interface InventoryEventPublisher {
 
-    /** Todo el stock del pedido quedó apartado. */
+    /** Publica una reserva realizada. */
     void publishStockReserved(Reservation reservation);
 
-    /** No se apartó nada (todo o nada). */
+    /** Publica una reserva rechazada. */
     void publishStockRejected(Reservation reservation);
 
-    /** La reserva se liberó (o no había nada que liberar). Fin de la compensación. */
+    /** Publica una liberación de stock. */
     void publishStockReleased(Reservation reservation);
 }

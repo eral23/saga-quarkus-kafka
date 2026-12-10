@@ -33,7 +33,7 @@ class PaymentEventMapperTest {
         assertEquals(eventId, event.getEventId());
         assertEquals(payment.getId(), event.getPaymentId());
         assertEquals(payment.getOrderId(), event.getOrderId());
-        assertEquals(new BigDecimal("115.3000"), event.getAmount());   // aquí SÍ equals: comprobamos la escala exacta
+        assertEquals(new BigDecimal("115.3000"), event.getAmount());   // equals comprueba también la escala
         assertEquals("PEN", event.getCurrency());
         assertEquals(FIXED_CLOCK.instant(), event.getOccurredAt());
     }

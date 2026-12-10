@@ -40,10 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Bloque 7d, la historia de ROSA con Kafka de verdad: el sereno se rinde con Pagos, y DESPUÉS llega el cobro.
- * Los tests hacen de Inventario y de Pagos; el espía lee los comandos que Ana manda; el sereno se llama a mano.
- */
+/** Prueba el reembolso de un cobro recibido después de iniciar la compensación. */
 @QuarkusTest
 class RefundFlowTest {
 
@@ -89,7 +86,7 @@ class RefundFlowTest {
     void rosasStory_aLatePayment_isRefunded_andEveryPaperEndsRight() {
         UUID orderId = anOrderWhereTheWatchmanGaveUpOnPagos();
 
-        // ... y AHORA Pagos dice "cobrados 99,80". Antes del 7d: contradicción -> DLQ. Ahora: reembolso.
+        // Cobro tardío.
         UUID paymentId = UUID.randomUUID();
         PaymentCompleted late = aPaymentCompleted(orderId, paymentId);
         pagos.send(orderId.toString(), late);
@@ -102,15 +99,14 @@ class RefundFlowTest {
         assertEquals(SagaStep.RELEASING_STOCK, sagaOf(orderId).getStep(), "the saga page did not move");
         assertTrue(dlq.findCompleted(late.getEventId()).isEmpty(), "a late payment is not an alarm any more");
 
-        // Inventario confirma la devolución del stock -> el pedido se rechaza (el reembolso va por su lado).
+        // Liberación confirmada: se rechaza el pedido.
         inventory.send(orderId.toString(), aStockReleased(orderId));
         waitUntil(() -> statusOf(orderId) == OrderStatus.REJECTED);
 
-        // Pagos confirma la devolución del dinero -> la página del libro, DONE.
+        // Reembolso confirmado.
         pagos.send(orderId.toString(), aPaymentRefunded(orderId, paymentId));
         waitUntil(() -> refundOf(orderId).getStatus() == RefundStatus.DONE);
 
-        // Los papeles de Order Service al final de la historia (el 4º, el recibo REFUNDED, es de Pagos).
         assertEquals(OrderStatus.REJECTED, statusOf(orderId), "the order slip: REJECTED (never 'REFUNDED')");
         assertEquals(SagaStep.REJECTED, sagaOf(orderId).getStep(), "the saga page: REJECTED");
         assertEquals(RefundStatus.DONE, refundOf(orderId).getStatus(), "the refunds book: DONE");
@@ -121,7 +117,7 @@ class RefundFlowTest {
         UUID orderId = anOrderWhereTheWatchmanGaveUpOnPagos();
         UUID paymentId = UUID.randomUUID();
 
-        // Pagos repite su respuesta (otro eventId, el MISMO cobro): el Inbox no la para, el libro sí.
+        // Cobro repetido con un eventId distinto.
         PaymentCompleted first = aPaymentCompleted(orderId, paymentId);
         PaymentCompleted repeated = aPaymentCompleted(orderId, paymentId);
         pagos.send(orderId.toString(), first);
@@ -138,7 +134,7 @@ class RefundFlowTest {
         UUID paymentId = UUID.randomUUID();
         pagos.send(orderId.toString(), aPaymentCompleted(orderId, paymentId));
         waitUntil(() -> commands.refundPaymentFor(orderId).size() == 1);
-        // ... y Pagos NO contesta al "devuelve".
+        // Sin respuesta de payment-service.
 
         watchman.patrol(sixteenMinutesLater());
 
@@ -164,7 +160,7 @@ class RefundFlowTest {
         waitUntil(() -> refundOf(orderId).getStatus() == RefundStatus.DONE);
         long versionWhenDone = refundOf(orderId).getVersion();
 
-        // Pagos contesta también al reenvío del sereno: otro PaymentRefunded (otro eventId) del mismo cobro.
+        // Confirmación repetida con un eventId distinto.
         PaymentRefunded again = aPaymentRefunded(orderId, paymentId);
         pagos.send(orderId.toString(), again);
         waitUntil(() -> processed(again.getEventId()));
@@ -175,7 +171,7 @@ class RefundFlowTest {
 
     @Test
     void aRefundThatWasNeverRequested_goesToTheDlq() {
-        UUID orderId = aNewOrder();   // sin página en el libro de devoluciones
+        UUID orderId = aNewOrder();   // sin reembolso registrado
 
         PaymentRefunded unasked = aPaymentRefunded(orderId, UUID.randomUUID());
         pagos.send(orderId.toString(), unasked);
@@ -195,33 +191,28 @@ class RefundFlowTest {
         waitUntil(() -> outboxNotes(orderId, CommandTypes.REFUND_PAYMENT) == 1);
         RefundEntity before = refundOf(orderId);
 
-        // 1) La lista del sereno es una FOTO hecha con un corte ANTERIOR a la última vez que la página se movió.
-        //    Ana NO se fía de la foto: relee la página y comprueba (isStuck).
+        // 1) Corte anterior a la última modificación: no debe reprocesarse.
         orchestrator.onRefundTimeout(orderId, before.getUpdatedAt().minusSeconds(1));
         RefundEntity after = refundOf(orderId);
         assertEquals(0, after.getTimeouts(), "no visit noted");
         assertEquals(before.getVersion(), after.getVersion(), "not even saved");
         assertEquals(1, outboxNotes(orderId, CommandTypes.REFUND_PAYMENT), "no second 'devuelve' yet");
 
-        // 2) Pagos contestó mientras el sereno caminaba: la página ya está DONE. Ni con un corte "dentro de una hora".
+        // 2) Reembolso ya confirmado: no debe reprocesarse.
         pagos.send(orderId.toString(), aPaymentRefunded(orderId, paymentId));
         waitUntil(() -> refundOf(orderId).getStatus() == RefundStatus.DONE);
         orchestrator.onRefundTimeout(orderId, Instant.now().plus(Duration.ofHours(1)));
         assertEquals(1, outboxNotes(orderId, CommandTypes.REFUND_PAYMENT), "a DONE refund is never asked again");
     }
 
-    // ----------------------------------------------------------------- ayudantes
+    // ---------------- Métodos auxiliares ----------------
 
-    /**
-     * Un pedido como el de Rosa: el stock se apartó, Pagos no contestó a ninguna de las 4 preguntas
-     * (1 + 3 del sereno) y a la 4ª visita el sereno se rindió: la saga está DEVOLVIENDO el stock.
-     */
+    /** Pedido en compensación tras agotar los reintentos de cobro. */
     private UUID anOrderWhereTheWatchmanGaveUpOnPagos() {
         UUID orderId = aNewOrder();
         waitUntil(() -> commands.reserveStockFor(orderId).size() == 1);
         inventory.send(orderId.toString(), aStockReserved(orderId));
         waitUntil(() -> commands.chargePaymentFor(orderId).size() == 1);
-        // Sin números mágicos: las preguntas que permite la regla del dominio + la visita en la que se rinde.
         for (int visit = 1; visit <= OrderSaga.MAX_PAYMENT_RETRIES + 1; visit++) {
             watchman.patrol(sixteenMinutesLater());
         }
@@ -236,7 +227,7 @@ class RefundFlowTest {
                 outbox.count("aggregateId = ?1 and eventType = ?2", orderId, type));
     }
 
-    /** "Han pasado 16 minutos" (el timeout es de 15): sin esperarlos. */
+    /** Instante posterior al timeout de 15 minutos. */
     private static Instant sixteenMinutesLater() {
         return Instant.now().plus(Duration.ofMinutes(16));
     }

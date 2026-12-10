@@ -11,14 +11,11 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Traduce una Reservation (dominio) a los eventos del contrato (clases generadas por Avro).
- * Vive en "messaging" y no en "messaging.kafka": no sabe nada de Kafka (lección del Módulo 3).
- */
+/** Convierte las reservas del dominio en eventos Avro. */
 @ApplicationScoped
 public class InventoryEventMapper {
 
-    /** occurredAt = cuándo se reservó (aunque sea una respuesta REPETIDA, el hecho ocurrió entonces). */
+    /** occurredAt corresponde a la fecha de la reserva. */
     public StockReserved toStockReserved(Reservation reservation, UUID eventId) {
         Objects.requireNonNull(reservation, "reservation must not be null");
         Objects.requireNonNull(eventId, "eventId must not be null");
@@ -43,7 +40,7 @@ public class InventoryEventMapper {
                 .build();
     }
 
-    /** occurredAt = cuándo se liberó (o cuándo se decidió, si no había nada que liberar). */
+    /** occurredAt corresponde a la fecha de la liberación. */
     public StockReleased toStockReleased(Reservation reservation, UUID eventId) {
         Objects.requireNonNull(reservation, "reservation must not be null");
         Objects.requireNonNull(eventId, "eventId must not be null");
@@ -54,10 +51,7 @@ public class InventoryEventMapper {
                 .build();
     }
 
-    /**
-     * Switch EXHAUSTIVO (sin default): si añades un motivo al dominio y olvidas el contrato, NO compila.
-     * UNKNOWN no aparece: es solo para LECTORES antiguos que reciban un motivo que no conocen.
-     */
+    /** Switch exhaustivo: un motivo nuevo obliga a definir su equivalente en el contrato. */
     static StockRejectionReason toContract(RejectionReason reason) {
         return switch (reason) {
             case OUT_OF_STOCK -> StockRejectionReason.OUT_OF_STOCK;

@@ -3,9 +3,8 @@ package com.acme.ecommerce.order.domain.exception;
 import java.util.UUID;
 
 /**
- * Llegó una noticia IMPOSIBLE para el libro de devoluciones: p. ej. un PaymentRefunded de un cobro (paymentId)
- * distinto del que pedimos devolver. No es una noticia repetida (esas se ignoran): es una CONTRADICCIÓN.
- * Fallo PERMANENTE: reintentar no la arregla -> DLQ, para que una persona lo revise.
+ * Evento incompatible con el estado del reembolso, por ejemplo un {@code paymentId} distinto del solicitado.
+ * Es un fallo permanente: se envía a la DLQ.
  */
 public class IllegalRefundStateException extends DomainException {
 

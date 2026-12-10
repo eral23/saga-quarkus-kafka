@@ -9,14 +9,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Adaptador FALSO del directorio de clientes: inventa la dirección a partir del customerId.
- * example.com es un dominio RESERVADO (RFC 2606): ningún correo a esa dirección llega a una persona real.
- *
- * En la vida real aquí habría un Customer Service: una llamada REST, o una copia local de sus eventos
- * (CustomerRegistered, EmailChanged...). Solo cambiaría ESTA clase: el resto habla con el puerto.
- *
- * <p>{@code notification.directory.send-all-to} (bloque 7e-7, SOLO para el laboratorio): si tiene valor, TODOS los
- * correos van a esa única dirección, sea quien sea el cliente. Normalmente no existe.
+ * Directorio de clientes simulado: genera una dirección de example.com (RFC 2606) a partir del customerId.
+ * <p>
+ * La propiedad {@code notification.directory.send-all-to} permite redirigir todos los correos a una dirección.
  */
 @ApplicationScoped
 public class FakeCustomerDirectory implements CustomerDirectory {

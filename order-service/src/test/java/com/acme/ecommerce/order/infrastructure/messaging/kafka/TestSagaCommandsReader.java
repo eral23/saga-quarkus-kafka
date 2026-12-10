@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** SOLO para tests: hace de "Inventario" y de "Pagos" y LEE las órdenes que da el director de orquesta. */
+/** Lee los comandos enviados a inventory-service y payment-service durante las pruebas. */
 @ApplicationScoped
 public class TestSagaCommandsReader {
 
@@ -44,12 +44,11 @@ public class TestSagaCommandsReader {
         return commandsFor(orderId, ReleaseStock.class);
     }
 
-    /** Bloque 7d: los "devuelve el cobro" que Ana mandó a Pagos. */
     public List<RefundPayment> refundPaymentFor(UUID orderId) {
         return commandsFor(orderId, RefundPayment.class);
     }
 
-    /** Los comandos llevan key = orderId (lo pone el relay), así que filtramos por la key. */
+    /** Filtra los comandos por clave (orderId). */
     private <T> List<T> commandsFor(UUID orderId, Class<T> type) {
         return received.stream()
                 .filter(r -> orderId.toString().equals(r.key()))

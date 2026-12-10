@@ -1,9 +1,6 @@
 package com.acme.ecommerce.payment.infrastructure.messaging;
 
-/**
- * Nombres de los tipos de evento, tal como se guardan en outbox_events.event_type.
- * Un solo sitio para no escribir "PaymentCompleted" a mano en varias clases.
- */
+/** Tipos de evento almacenados en outbox_events.event_type. */
 public final class EventTypes {
 
     public static final String PAYMENT_COMPLETED = "PaymentCompleted";

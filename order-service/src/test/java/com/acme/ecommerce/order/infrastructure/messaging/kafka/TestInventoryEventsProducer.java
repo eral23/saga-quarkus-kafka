@@ -6,10 +6,7 @@ import org.apache.avro.specific.SpecificRecord;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
 
-/**
- * SOLO para tests: hace de "inventory-service" y publica sus respuestas (StockReserved, StockRejected,
- * StockReleased) en inventory-events, para comprobar cómo reacciona el director de orquesta.
- */
+/** Simula las respuestas de inventory-service durante las pruebas. */
 @ApplicationScoped
 public class TestInventoryEventsProducer {
 

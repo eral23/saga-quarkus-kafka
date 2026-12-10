@@ -6,10 +6,7 @@ import org.apache.avro.specific.SpecificRecord;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
 
-/**
- * SOLO para tests: hace de "orquestador" y publica comandos en payment-commands,
- * para comprobar cómo reacciona el consumidor de Pagos.
- */
+/** Simula los comandos del orquestador durante las pruebas. */
 @ApplicationScoped
 public class TestPaymentCommandsProducer {
 

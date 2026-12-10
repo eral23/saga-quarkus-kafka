@@ -53,9 +53,9 @@ class OrderEventMapperTest {
         assertEquals(new BigDecimal("99.8000"), event.getTotalAmount());
         assertEquals(new BigDecimal("49.9000"), event.getLines().getFirst().getUnitPrice());
 
-        // ⚠️ La trampa: para equals(), 99.80 y 99.8000 son DISTINTOS (comparan también la escala).
+        // equals también compara la escala: 99.80 y 99.8000 no son iguales.
         assertNotEquals(order.getTotalAmount(), event.getTotalAmount());
-        // Para comparar IMPORTES hay que usar compareTo: 0 significa "mismo valor".
+        // compareTo compara únicamente el valor.
         assertEquals(0, order.getTotalAmount().compareTo(event.getTotalAmount()));
     }
 }

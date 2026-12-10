@@ -17,30 +17,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Adaptador del buzón: entrega el correo a Quarkus Mailer.
- * Mailer (no ReactiveMailer) = la versión IMPERATIVA: el hilo espera hasta que el correo sale (o falla).
- * El remitente sale de quarkus.mailer.from. En dev y en los tests el Mailer está simulado (quarkus.mailer.mock=true);
- * en el laboratorio (bloque 7e) entrega de verdad, por SMTP, a Mailpit.
- *
- * <p><b>¿Por qué el cartero sale por SU PROPIA PUERTA (un hilo propio)?</b> Lo descubrió el laboratorio (7e-5).
- * Este adaptador se llama desde la puerta de Kafka, un {@code @Blocking} ORDENADO: el mensaje se procesa como una
- * tarea en la "fila única" de su contexto de Vert.x. El cliente SMTP de Vert.x (vertx-mail-client 4.5.x), antes de
- * conectar, pide OTRA tarea ordenada en ESA MISMA fila ({@code Vertx.executeBlocking}). Esa tarea espera a que
- * termine el mensaje... y el mensaje espera al correo: INTERBLOQUEO. El correo no salía nunca; a los 60 s
- * (quarkus.mailer.timeout) fallaba, @Retry lo repetía, el aviso acababa en la DLQ, y al soltarse la fila salían
- * de golpe los envíos atascados (correos repetidos). El cartero simulado no hace esa tarea: por eso ni dev ni los
- * tests con MockMailbox lo veían; lo vigila {@code RealSmtpRefundEmailTest}.
- *
- * <p>La solución (patrón "bulkhead", mamparo): enviar desde un hilo PROPIO, sin contexto de Vert.x, y ESPERAR aquí
- * a que termine. El orden del servicio no cambia: preguntar -> ENVIAR (y esperar) -> apuntar. NO quites este hilo
- * para "simplificar": volvería el interbloqueo.
+ * Envía los correos con Quarkus Mailer desde un hilo propio (patrón bulkhead).
+ * <p>
+ * El consumidor de Kafka procesa cada mensaje como una tarea ordenada en su contexto de Vert.x, y el cliente SMTP
+ * necesita ejecutar otra tarea en ese mismo contexto antes de conectar, lo que provoca un interbloqueo. El hilo
+ * propio lo evita; el caso está cubierto por {@code RealSmtpRefundEmailTest}.
  */
 @ApplicationScoped
 public class QuarkusMailerEmailSender implements EmailSender {
 
     private final Mailer mailer;
     private final Duration sendTimeout;
-    /** El hilo propio del cartero: uno basta, porque la puerta de Kafka procesa los mensajes de uno en uno. */
+    /** Un único hilo es suficiente: los mensajes se procesan de uno en uno. */
     private final ExecutorService postman = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "notification-postman");
         thread.setDaemon(true);
@@ -59,7 +47,7 @@ public class QuarkusMailerEmailSender implements EmailSender {
         try {
             delivery.get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            delivery.cancel(true);   // despierta al cartero: que no se quede esperando para siempre
+            delivery.cancel(true);   // interrumpe el envío pendiente
             throw new IllegalStateException("The email to " + email.to() + " did not leave within " + sendTimeout, e);
         } catch (ExecutionException e) {
             throw new IllegalStateException("The email to " + email.to() + " could not be sent: " + e.getCause().getMessage(), e.getCause());
@@ -69,7 +57,7 @@ public class QuarkusMailerEmailSender implements EmailSender {
         }
     }
 
-    /** Al apagar el servicio, el hilo del cartero se apaga también. */
+    /** Detiene el hilo de envío al apagar el servicio. */
     @PreDestroy
     void stopPostman() {
         postman.shutdownNow();

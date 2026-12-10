@@ -2,10 +2,7 @@ package com.acme.ecommerce.order.domain.exception;
 
 import java.util.UUID;
 
-/**
- * Llegó una respuesta (de Inventario o de Pagos) para un pedido que NO tiene saga: Ana no encuentra
- * a ese cliente en su libreta. Fallo PERMANENTE: reintentar no hace aparecer la saga -> DLQ.
- */
+/** No existe una saga para el pedido indicado. Es un fallo permanente: se envía a la DLQ. */
 public class SagaNotFoundException extends DomainException {
 
     private final UUID orderId;

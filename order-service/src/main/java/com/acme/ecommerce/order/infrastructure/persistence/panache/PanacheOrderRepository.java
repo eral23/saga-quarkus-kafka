@@ -16,17 +16,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Adaptador del puerto {@link OrderRepository} sobre PostgreSQL (Hibernate ORM + Panache).
- * Sustituye a InMemoryOrderRepository sin tocar dominio, servicio ni REST.
- * <p>
- * Habla "dominio" hacia fuera (Order) y "entidades" hacia dentro (OrderEntity),
- * traduciendo con {@link OrderEntityMapper}.
- */
+/** Implementación de {@link OrderRepository} con PostgreSQL y Panache. */
 @ApplicationScoped
 public class PanacheOrderRepository implements OrderRepository {
 
-    /** El UNIQUE de la migración V8. */
+    /** Restricción UNIQUE de la clave de idempotencia. */
     private static final String ONE_ORDER_PER_KEY = "uk_orders_idempotency_key";
 
     private static final Sort NEWEST_FIRST = Sort.descending("createdAt").and("id");
@@ -46,7 +40,6 @@ public class PanacheOrderRepository implements OrderRepository {
         if (existing == null) {
             entities.persist(mapper.toEntity(order));
         } else {
-            // Lo demás es inmutable (updatable = false): solo puede cambiar el estado.
             existing.updateStatus(order.getStatus(), order.getUpdatedAt());
         }
         return order;
@@ -58,10 +51,9 @@ public class PanacheOrderRepository implements OrderRepository {
         OrderEntity entity = mapper.toEntity(order);
         entity.assignIdempotencyKey(idempotencyKey);
         try {
-            // flush = hacer el INSERT YA (y no al final, con el COMMIT): así el UNIQUE contesta aquí mismo.
+            // Se fuerza el INSERT para detectar aquí la violación de la restricción UNIQUE.
             entities.persistAndFlush(entity);
         } catch (ConstraintViolationException e) {
-            // El DUP_VAL_ON_INDEX de PL/SQL: otro clic a la vez guardó antes el mismo número.
             if (ONE_ORDER_PER_KEY.equalsIgnoreCase(e.getConstraintName())) {
                 throw new DuplicatePurchaseException(idempotencyKey, e);
             }
