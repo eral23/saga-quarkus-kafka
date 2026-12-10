@@ -1,6 +1,7 @@
 package com.acme.ecommerce.order.infrastructure.rest;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Cada compra lleva su "número de cheque" (la cabecera Idempotency-Key): mismo número = misma compra.
  */
 @QuarkusTest
+@TestSecurity(user = "3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b")   // "eres Rosa": un pase de mentira
 class DoubleClickTest {
 
     @Test

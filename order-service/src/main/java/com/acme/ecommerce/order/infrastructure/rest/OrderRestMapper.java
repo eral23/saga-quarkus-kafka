@@ -12,6 +12,7 @@ import com.acme.ecommerce.order.infrastructure.rest.generated.model.OrderStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.time.ZoneOffset;
+import java.util.UUID;
 
 /**
  * Anti-Corruption Layer entre los DTOs generados (contrato) y el dominio.
@@ -20,9 +21,9 @@ import java.time.ZoneOffset;
 @ApplicationScoped
 public class OrderRestMapper {
 
-    public CreateOrderCommand toCommand(CreateOrderRequest request) {
+    public CreateOrderCommand toCommand(CreateOrderRequest request,UUID customerId) {
         return new CreateOrderCommand(
-                request.getCustomerId(),
+                customerId,
                 request.getCurrency(),
                 request.getItems().stream()
                         .map(item -> new CreateOrderCommand.Line(

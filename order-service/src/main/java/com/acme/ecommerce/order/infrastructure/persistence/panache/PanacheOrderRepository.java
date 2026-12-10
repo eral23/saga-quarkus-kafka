@@ -84,8 +84,8 @@ public class PanacheOrderRepository implements OrderRepository {
     }
 
     @Override
-    public PageResult<Order> findAll(PageRequest pageRequest) {
-        PanacheQuery<OrderEntity> query = entities.findAll(NEWEST_FIRST);
+    public PageResult<Order> findByCustomer(UUID customerId, PageRequest pageRequest) {
+        PanacheQuery<OrderEntity> query = entities.find("customerId",NEWEST_FIRST,customerId);
         List<Order> content = query.page(Page.of(pageRequest.page(), pageRequest.size()))
                 .list()
                 .stream()

@@ -77,12 +77,20 @@ public class OrderService {
     // Aprobar / rechazar ya no están aquí (bloque 6e): quien decide cuándo termina un pedido es el
     // director de orquesta (OrderSagaOrchestrator), no un evento suelto de Pagos como en la coreografía.
 
-    public Order getOrder(UUID orderId) {
-        return orderRepository.findById(orderId)
+    /** Cada cliente ve SOLO sus pedidos. Si pide uno de otro, se le contesta "no existe". */
+    public Order getOrder(UUID orderId, UUID customerId) {
+        Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
+
+        if (!order.getCustomerId().equals(customerId)) {
+            throw new OrderNotFoundException(orderId);
+        }
+
+        return order;
     }
 
-    public PageResult<Order> listOrders(PageRequest pageRequest) {
-        return orderRepository.findAll(pageRequest);
+    /** La lista también: cada cliente ve SOLO sus pedidos. */
+    public PageResult<Order> listOrders(UUID customerId, PageRequest pageRequest) {
+        return orderRepository.findByCustomer(customerId, pageRequest);
     }
 }

@@ -1,6 +1,7 @@
 package com.acme.ecommerce.order.infrastructure.rest;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
 import io.restassured.config.JsonConfig;
 import io.restassured.config.RestAssuredConfig;
 import io.restassured.http.ContentType;
@@ -23,7 +24,10 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
 @QuarkusTest
+@TestSecurity(user = OrdersResourceTest.ROSA)   // "eres Rosa": un pase de mentira
 class OrdersResourceTest {
+
+    static final String ROSA = "3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b";
 
     private static final String ORDERS = "/api/v1/orders";
     private static final String PROBLEM_JSON = "application/problem+json";
@@ -40,7 +44,7 @@ class OrdersResourceTest {
                     {"productId": "SKU-1001", "quantity": 2, "unitPrice": 49.9},
                     {"productId": "SKU-2002", "quantity": 1, "unitPrice": 15.50}
                   ]
-                }""".formatted(UUID.randomUUID());
+                }""".formatted(ROSA);
 
         ExtractableResponse<Response> created = given().config(BIG_DECIMALS)
                 .contentType(ContentType.JSON).body(body)

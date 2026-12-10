@@ -21,6 +21,6 @@ public interface OrderRepository {
 
     Optional<Order> findById(UUID orderId);
 
-    /** Pedidos ordenados del más reciente al más antiguo. */
-    PageResult<Order> findAll(PageRequest pageRequest);
+    /** Los pedidos de UN cliente, del más reciente al más antiguo. */
+    PageResult<Order> findByCustomer(UUID customerId, PageRequest pageRequest);
 }
