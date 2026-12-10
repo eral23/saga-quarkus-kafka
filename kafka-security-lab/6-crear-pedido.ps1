@@ -8,13 +8,17 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\scripts\lab.ps1"
 
+# Para comprar hace falta un pase (mejora 2, el login): un cliente nuevo se da de alta en la recepción.
+Write-Step "Un cliente entra en la tienda"
+$cliente = New-LabCustomer 'cliente'
+Write-Host "   $($cliente.User) ya tiene su pase" -ForegroundColor Green
+
 function New-Order([string]$label, [string]$sku, [int]$qty, [decimal]$price) {
     $body = @{
-        customerId = [guid]::NewGuid().ToString()
-        currency   = 'PEN'
-        items      = @(@{ productId = $sku; quantity = $qty; unitPrice = $price })
+        currency = 'PEN'      # sin customerId: quién compra lo dice el pase
+        items    = @(@{ productId = $sku; quantity = $qty; unitPrice = $price })
     } | ConvertTo-Json -Depth 5
-    $order = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/v1/orders' -ContentType 'application/json' -Body $body
+    $order = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/v1/orders' -Headers $cliente.Headers -ContentType 'application/json' -Body $body
     Write-Host "   $label creado: $($order.id)  $sku x$qty  total=$($order.totalAmount) $($order.currency)  estado=$($order.status)" -ForegroundColor Green
     return $order
 }
@@ -31,7 +35,7 @@ foreach ($id in $orders.Keys) { $pending[$id] = $orders[$id] }
 for ($i = 0; $i -lt 40 -and $pending.Count -gt 0; $i++) {
     Start-Sleep -Seconds 1
     foreach ($id in @($pending.Keys)) {
-        $status = (Invoke-RestMethod -Uri "http://localhost:8080/api/v1/orders/$id").status
+        $status = (Invoke-RestMethod -Uri "http://localhost:8080/api/v1/orders/$id" -Headers $cliente.Headers).status
         if ($status -ne 'PENDING') {
             $color = if ($status -eq 'APPROVED') { 'Green' } else { 'Yellow' }
             Write-Host "   $($pending[$id]) -> $status (tras ~$($i + 1) s)" -ForegroundColor $color

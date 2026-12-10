@@ -7,6 +7,10 @@
 #   5) order-service intenta INVENTARSE un pago  -> la autorización (ACLs) lo para (Módulo 4: solo Pagos anuncia cobros)
 #   6) inventory-service intenta ORDENAR un cobro -> la autorización (ACLs) lo para (bloque 6f: solo Ana da órdenes)
 #   7) notification-service intenta INVENTARSE un reembolso -> la autorización (ACLs) lo para (bloque 7e: solo Pagos los anuncia)
+#   --- y los del LOGIN (mejora 2), contra la API de order-service ---
+#   8) alguien entra SIN pase                    -> 401
+#   9) alguien entra con un pase FALSIFICADO     -> 401 (el sello ya no coincide con los datos)
+#  10) Beto, con su pase bueno, ESPÍA a Rosa     -> 404 (para él, ese pedido "no existe")
 # =====================================================================
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\scripts\lab.ps1"
@@ -71,3 +75,35 @@ $out = Invoke-KafkaCli -User 'notification-service' -Password $notificationPw -S
     "$bin/kafka-console-producer.sh", '--bootstrap-server', 'localhost:9093', '--producer.config', '/tmp/client.properties',
     '--topic', 'payment-refunded')
 Show-Result 'acl-reembolsos' $out 'Not authorized to access topics|TopicAuthorizationException'
+
+# ---------------------------------------------------------------------
+# Los ataques al LOGIN: contra la API de order-service (necesitan el paso 5).
+# ---------------------------------------------------------------------
+$api = 'http://localhost:8080/api/v1/orders'
+
+function Show-HttpResult([string]$url, [string]$token, [string]$expected) {
+    $curl = @('-s', '-m', '10', '-o', 'NUL', '-w', '%{http_code}')
+    if ($token) { $curl += @('-H', "Authorization: Bearer $token") }
+    $code = & curl.exe @curl $url
+    if ($code -eq $expected) {
+        Write-Host "   BLOQUEADO ✅  order-service respondió: HTTP $code" -ForegroundColor Green
+    } else {
+        Write-Host "   ⚠️  Esperaba HTTP $expected y respondió HTTP $code" -ForegroundColor Yellow
+    }
+}
+
+$rosa = New-LabCustomer 'rosa'
+$beto = New-LabCustomer 'beto'
+$body = @{ currency = 'PEN'; items = @(@{ productId = 'SKU-1001'; quantity = 1; unitPrice = 10 }) } | ConvertTo-Json -Depth 5
+$pedido = Invoke-RestMethod -Method Post -Uri $api -Headers $rosa.Headers -ContentType 'application/json' -Body $body
+
+Write-Step "Ataque 8: alguien intenta ver los pedidos SIN pase"
+Show-HttpResult $api '' '401'
+
+Write-Step "Ataque 9: un pase FALSIFICADO (los datos de Beto con el sello de Rosa)"
+$r = $rosa.Token.Split('.'); $b = $beto.Token.Split('.')
+Show-HttpResult $api "$($r[0]).$($b[1]).$($r[2])" '401'
+
+Write-Step "Ataque 10: Beto, con su pase BUENO, intenta ver el pedido de Rosa"
+Show-HttpResult "$api/$($pedido.id)" $beto.Token '404'
+Write-Host "   (Y Rosa, con el suyo, sí lo ve: HTTP $(& curl.exe -s -o NUL -w '%{http_code}' -H "Authorization: Bearer $($rosa.Token)" "$api/$($pedido.id)"))"

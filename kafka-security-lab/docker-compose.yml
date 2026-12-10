@@ -31,12 +31,27 @@ services:
         --add-scram "SCRAM-SHA-512=[name=admin,password=$${LAB_KAFKA_ADMIN_PASSWORD}]"
         && exec /opt/kafka/bin/kafka-server-start.sh /lab/config/server.properties
 
-  # Schema Registry (en el laboratorio, sin login: su autenticación necesitaría además un Keycloak)
+  # Schema Registry (en el laboratorio, sin login: habría que conectarlo a Keycloak)
   apicurio:
     image: quay.io/apicurio/apicurio-registry:3.1.7
     container_name: lab-apicurio
     ports:
       - "8085:8080"
+
+  # La RECEPCIÓN (mejora 2, el login): Keycloak comprueba usuario y clave, y reparte los pases (tokens JWT).
+  # start-dev = sin HTTPS y con los datos en memoria: vale para el laboratorio. En producción: "start", HTTPS y su base de datos.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.4
+    container_name: lab-keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${LAB_KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8180     # el "iss" de los pases: el mismo para los scripts y para order-service
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./config/keycloak:/opt/keycloak/data/import:ro
 
   # Una base de datos POR SERVICIO
   orders-db:

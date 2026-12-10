@@ -1,6 +1,6 @@
 ﻿# =====================================================================
 # Paso 2: arranca la "mini-producción": Kafka protegido + Apicurio + 4 PostgreSQL (uno por servicio)
-#         + Mailpit (bloque 7e: la oficina de correos de juguete).
+#         + Mailpit (bloque 7e: la oficina de correos de juguete) + Keycloak (mejora 2: la recepción que da los pases).
 # =====================================================================
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\scripts\lab.ps1"
@@ -60,6 +60,14 @@ for ($i = 0; $i -lt 30 -and -not $ready; $i++) {
 }
 if (-not $ready) { throw "Mailpit no arrancó a tiempo. Mira: docker logs lab-mailpit" }
 Write-Host "   Mailpit listo: la bandeja de entrada está en http://localhost:8025" -ForegroundColor Green
+
+Write-Step "Esperando a Keycloak (la recepción que reparte los pases)"
+$ready = $false
+for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+    try { Invoke-RestMethod -Uri "$LabLogin/.well-known/openid-configuration" -TimeoutSec 2 | Out-Null; $ready = $true } catch { Start-Sleep -Seconds 2 }
+}
+if (-not $ready) { throw "Keycloak no arrancó a tiempo. Mira: docker logs lab-keycloak" }
+Write-Host "   Keycloak listo en $LabKeycloak" -ForegroundColor Green
 
 Write-Host ""
 docker ps --filter "name=lab-" --format "table {{.Names}}\t{{.Image}}\t{{.Ports}}"

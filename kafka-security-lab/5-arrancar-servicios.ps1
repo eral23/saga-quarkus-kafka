@@ -46,6 +46,13 @@ if ($missing.Count -gt 0) {
 }
 Write-Host "   Los $($artifacts.Count) contratos están registrados" -ForegroundColor Green
 
+# Sin recepción, order-service no puede comprobar los pases: no arrancaría.
+$probe = & curl.exe -s -m 5 -o NUL -w "%{http_code}" "$LabLogin/.well-known/openid-configuration"
+if ($probe -ne '200') {
+    throw "Keycloak no responde en $LabLogin. ¿Ejecutaste .\2-arrancar-infraestructura.ps1?"
+}
+Write-Host "   La recepción (Keycloak) está abierta" -ForegroundColor Green
+
 # Los servicios (y cómo se arranca cada uno) viven en scripts\lab.ps1: Get-LabServices. El paso 8 usa la MISMA lista.
 $services = @(Get-LabServices)
 $serviceNames = $services | ForEach-Object { $_.Name }
@@ -97,4 +104,4 @@ docker exec lab-inventory-db psql -U inventory -d inventory -c "SELECT product_i
 
 Write-Host ""
 Write-Host "Listo. Crea los pedidos con .\6-crear-pedido.ps1 y mira los logs, por ejemplo:" -ForegroundColor Green
-Write-Host "   Get-Content -Wait '$logs\order-service.log'"
+Write-Host "   Get-Content -Wait '$LabRoot\logs\order-service.log'"

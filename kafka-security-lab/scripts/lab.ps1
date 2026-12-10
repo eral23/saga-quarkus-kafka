@@ -78,6 +78,39 @@ function Get-LabContracts {
     )
 }
 
+# ---------------------------------------------------------------------
+# El LOGIN (mejora 2): Keycloak es la RECEPCIÓN. Los scripts ya no pueden comprar sin un pase (token).
+# ---------------------------------------------------------------------
+$script:LabKeycloak = 'http://localhost:8180'
+$script:LabLogin = "$script:LabKeycloak/realms/tienda"
+
+# Pide un pase en la recepción: usuario y clave a cambio de un token.
+function Get-LabToken([string]$realm, [string]$client, [string]$user, [string]$password) {
+    return (Invoke-RestMethod -Method Post -Uri "$script:LabKeycloak/realms/$realm/protocol/openid-connect/token" -Body @{
+        grant_type = 'password'; client_id = $client; username = $user; password = $password }).access_token
+}
+
+# Un cliente NUEVO se da de alta en la recepción y pide su pase. Devuelve:
+#   Id      -> su número (el "sub" del pase), que es su customerId en order-service
+#   Headers -> la cabecera con su pase, lista para Invoke-RestMethod. El pase caduca a los 10 minutos.
+function New-LabCustomer([string]$name) {
+    $admin = @{ Authorization = "Bearer $(Get-LabToken 'master' 'admin-cli' 'admin' (Get-LabEnv)['LAB_KEYCLOAK_ADMIN_PASSWORD'])" }
+    $user = "$name-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $password = [guid]::NewGuid().ToString()
+    $body = @{
+        username = $user; enabled = $true; email = "$user@example.com"; firstName = $name; lastName = 'Cliente'
+        credentials = @(@{ type = 'password'; value = $password; temporary = $false })
+    } | ConvertTo-Json -Depth 5
+    $created = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$script:LabKeycloak/admin/realms/tienda/users" -Headers $admin -ContentType 'application/json' -Body $body
+    $token = Get-LabToken 'tienda' 'tienda-web' $user $password
+    return [pscustomobject]@{
+        Id      = ("$($created.Headers['Location'])" -split '/')[-1]
+        User    = $user
+        Token   = $token
+        Headers = @{ Authorization = "Bearer $token" }
+    }
+}
+
 # ReadAllText y no Get-Content: Get-Content pega propiedades ocultas al texto y ConvertTo-Json se cuelga con ellas.
 function Read-Contract([string]$relativePath) {
     return [IO.File]::ReadAllText((Join-Path $script:QuarkusRoot $relativePath), [Text.Encoding]::UTF8)
@@ -124,6 +157,8 @@ function Get-LabServices {
         @{ Name = 'order-service'; Ready = 'Listening on'; Vars = @{
             DB_URL = 'jdbc:postgresql://localhost:15432/orders'; DB_USERNAME = 'orders'; DB_PASSWORD = $labEnv['ORDERS_DB_PASSWORD']
             KAFKA_USERNAME = 'order-service'; KAFKA_PASSWORD = $labEnv['ORDER_SERVICE_KAFKA_PASSWORD']
+            # El login (mejora 2): qué recepción da los pases buenos. Order NO conoce ninguna clave de cliente.
+            OIDC_AUTH_SERVER_URL = $script:LabLogin
             # Velas de DEMO del sereno (bloque 7e). Producción: 15m / 1m.
             ORDER_SAGA_TIMEOUT = '20s'; ORDER_SAGA_WATCHMAN_INTERVAL = '2s' } },
         @{ Name = 'payment-service'; Ready = 'started in'; Vars = @{

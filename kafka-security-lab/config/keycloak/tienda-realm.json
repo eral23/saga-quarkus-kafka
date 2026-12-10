@@ -1,0 +1,18 @@
+{
+  "realm": "tienda",
+  "displayName": "La recepción de la tienda",
+  "enabled": true,
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 600,
+  "clients": [
+    {
+      "clientId": "tienda-web",
+      "name": "La página de la tienda (en el laboratorio: los scripts)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true
+    }
+  ]
+}

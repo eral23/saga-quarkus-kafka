@@ -30,21 +30,21 @@ Wait-LabGroupsStable @('order-service', 'inventory-service', 'notification-servi
 Write-Step "1) Apagamos SOLO Pagos (payment-service). Los otros tres siguen en marcha"
 Stop-LabService 'payment-service'
 
-Write-Step "2) Rosa compra: SKU-1001 x2 a 49.90 PEN"
-$customerId = [guid]::NewGuid().ToString()   # un cliente nuevo cada vez: su correo será cliente-<id>@example.com
+Write-Step "2) Rosa entra con su pase y compra: SKU-1001 x2 a 49.90 PEN"
+$rosa = New-LabCustomer 'rosa'               # una Rosa nueva cada vez, dada de alta en la recepción (Keycloak)
+$customerId = $rosa.Id                       # su número de cliente: su correo será cliente-<id>@example.com
 $body = @{
-    customerId = $customerId
-    currency   = 'PEN'
-    items      = @(@{ productId = 'SKU-1001'; quantity = 2; unitPrice = 49.90 })
+    currency = 'PEN'                         # sin customerId: quién compra lo dice el pase
+    items    = @(@{ productId = 'SKU-1001'; quantity = 2; unitPrice = 49.90 })
 } | ConvertTo-Json -Depth 5
-$order = Invoke-RestMethod -Method Post -Uri $api -ContentType 'application/json' -Body $body
+$order = Invoke-RestMethod -Method Post -Uri $api -Headers $rosa.Headers -ContentType 'application/json' -Body $body
 $started = Get-Date
 Write-Host "   Pedido de Rosa: $($order.id)  total=$($order.totalAmount) $($order.currency)  estado=$($order.status)" -ForegroundColor Green
 
 Write-Step "3) Pagos no contesta: esperando a que el sereno se rinda (unos 80-90 s)"
 do {
     Start-Sleep -Seconds 5
-    $status = (Invoke-RestMethod -Uri "$api/$($order.id)").status
+    $status = (Invoke-RestMethod -Uri "$api/$($order.id)" -Headers $rosa.Headers).status
     Write-Host ("   {0}  +{1,3} s  {2}" -f (Get-Date -Format HH:mm:ss), [int]((Get-Date) - $started).TotalSeconds, $status)
 } while ($status -eq 'PENDING' -and ((Get-Date) - $started).TotalSeconds -lt 180)
 if ($status -ne 'REJECTED') { throw "Esperaba REJECTED y el pedido está en $status. Mira logs\order-service.log" }

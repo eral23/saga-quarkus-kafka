@@ -9,15 +9,16 @@ ejecutan **en modo producción** (perfil `prod`, sin Dev Services), con sus vari
 ## Qué necesitas
 - **Docker Desktop encendido**.
 - **Java 21** y **Maven** (los mismos de siempre).
-- Que **ningún servicio** esté en dev mode: el laboratorio usa el puerto 8080 (y los 1025 y 8025 para Mailpit).
+- Que **ningún servicio** esté en dev mode: el laboratorio usa el puerto 8080 (y el 8180 para Keycloak, y los 1025 y 8025 para Mailpit).
 
 ## Qué hay en esta carpeta
 
 | Archivo | Para qué |
 |---|---|
 | `.env.example` | Contraseñas **inventadas** del laboratorio. El paso 1 lo copia como `.env` (que **nunca** va a Git). Si tu `.env` es de una versión anterior, los scripts le **añaden** las claves nuevas. |
-| `docker-compose.yml` | Kafka protegido + Apicurio + **una base de datos por servicio** (4) + **Mailpit**, la oficina de correos de juguete |
+| `docker-compose.yml` | Kafka protegido + Apicurio + **una base de datos por servicio** (4) + **Mailpit**, la oficina de correos de juguete + **Keycloak**, la recepción que reparte los pases (tokens) |
 | `config/server.properties` | La configuración de seguridad de Kafka, comentada línea a línea |
+| `config/keycloak/` | La tienda dentro de Keycloak (el *realm*): qué página puede pedir pases y cuánto duran |
 | `scripts/` | Funciones de ayuda (no hace falta tocarlas) |
 | `1-` … `8c-`, `9-` | Los pasos, en orden |
 
@@ -25,12 +26,12 @@ ejecutan **en modo producción** (perfil `prod`, sin Dev Services), con sus vari
 
 ```powershell
 .\1-generar-certificados.ps1     # la CA, el "DNI" de Kafka y el truststore de los servicios
-.\2-arrancar-infraestructura.ps1 # Kafka protegido, Apicurio, las 4 bases de datos y Mailpit
+.\2-arrancar-infraestructura.ps1 # Kafka protegido, Apicurio, las 4 bases de datos, Mailpit y Keycloak
 .\3-crear-usuarios-y-permisos.ps1# 4 usuarios, 14 topics y 25 ACLs (mínimo privilegio)
 .\4-registrar-esquemas.ps1       # el "pipeline de CI": 22 contratos con la regla FULL
 .\5-arrancar-servicios.ps1       # los cuatro servicios en modo producción + el stock inicial
 .\6-crear-pedido.ps1             # la SAGA: pedidos A (APPROVED), B y C (REJECTED, C con compensación)
-.\7-ataques.ps1                  # 7 ataques: todos deberían quedar BLOQUEADOS
+.\7-ataques.ps1                  # 10 ataques: todos deberían quedar BLOQUEADOS
 .\8-historia-de-rosa.ps1         # un cobro que llega TARDE: reembolso + correo en Mailpit (~2 min)
 .\8b-apagar-order-service.ps1    # ¿sale el correo con order-service apagado? (~4 min)
 .\8c-correo-real.ps1 -Ensayo     # opcional: UN correo de verdad (-Ensayo: solo a Mailpit) (~3 min)
@@ -106,7 +107,10 @@ Pedido C -> REJECTED     (6000 PEN > límite de 5000 -> se DEVUELVE el stock y d
 …con el viaje de cada pedido sacado de los logs de los tres servicios y el estante final
 (`SKU-1001 98`, `SKU-2002 50` con `version 2`: bajó y volvió).
 
-**Paso 7**: los siete ataques bloqueados:
+> **El login:** para comprar hace falta un pase. Los scripts dan de alta un cliente nuevo en Keycloak
+> (`New-LabCustomer`, en `scripts\lab.ps1`) y compran con su token. El mensaje ya no lleva `customerId`: lo dice el pase.
+
+**Paso 7**: los diez ataques bloqueados. Los siete primeros, contra Kafka:
 
 | Ataque | Capa que lo para | Respuesta de Kafka |
 |---|---|---|
@@ -117,6 +121,14 @@ Pedido C -> REJECTED     (6000 PEN > límite de 5000 -> se DEVUELVE el stock y d
 | Order Service se inventa un pago (aprobar sin pagar) | 3. Autorización (ACLs) | `Not authorized to access topics: [payment-completed]` |
 | Inventario ordena un cobro (solo Ana da órdenes) | 3. Autorización (ACLs) | `Not authorized to access topics: [payment-commands]` |
 | Notificaciones se inventa un reembolso (correos falsos) | 3. Autorización (ACLs) | `Not authorized to access topics: [payment-refunded]` |
+
+Y los tres últimos, contra la API (el login):
+
+| Ataque | Qué lo para | Respuesta de order-service |
+|---|---|---|
+| Entrar sin pase | Autenticación (`@Authenticated`) | `401` |
+| Un pase falsificado (los datos de otro) | La firma del token | `401` |
+| Beto, con su pase bueno, espía el pedido de Rosa | Autorización (`OrderService.getOrder`) | `404`: para él, ese pedido no existe |
 
 **Paso 8**: la historia de Rosa, un cobro que llega **tarde**:
 ```
@@ -223,7 +235,9 @@ logs dicen `Profile prod activated` y `Successfully logged in`.
 
 ## Límites del laboratorio (honestidad ante todo)
 - Kafka tiene **un solo nodo** (en producción hay varios, con réplicas).
-- **Apicurio va sin login**: su autenticación necesitaría además un Keycloak. Por eso las variables
+- **Keycloak va en modo `start-dev`**: sin HTTPS y con sus datos dentro del contenedor. Además, los scripts piden el pase
+  dando usuario y clave (*password grant*); una página de verdad llevaría al cliente a la pantalla de Keycloak.
+- **Apicurio va sin login**: habría que conectarlo a Keycloak. Por eso las variables
   `APICURIO_TOKEN_ENDPOINT`, `APICURIO_CLIENT_ID` y `APICURIO_CLIENT_SECRET` se quedan sin definir.
 - Kafka, Apicurio, las bases de datos y Mailpit guardan todo **dentro del contenedor**: `9-apagar.ps1` lo borra.
 - **Las velas del sereno son de demo** (20 s). En producción serían 15 minutos.

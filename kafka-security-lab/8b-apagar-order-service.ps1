@@ -39,14 +39,14 @@ function Show-Papers {
 Write-Step "Acto 1) Pagos apagado. Rosa compra, y el sereno se rinde (unos 90 s)"
 Wait-LabGroupsStable @('order-service', 'inventory-service', 'notification-service')
 Stop-LabService 'payment-service'
-$customerId = [guid]::NewGuid().ToString()
-$to = "cliente-$customerId@example.com"
-$body = @{ customerId = $customerId; currency = 'PEN'
+$rosa = New-LabCustomer 'rosa'      # una Rosa nueva, con su pase (mejora 2, el login)
+$to = "cliente-$($rosa.Id)@example.com"
+$body = @{ currency = 'PEN'
            items = @(@{ productId = 'SKU-1001'; quantity = 2; unitPrice = 49.90 }) } | ConvertTo-Json -Depth 5
-$id = (Invoke-RestMethod -Method Post -Uri $api -ContentType 'application/json' -Body $body).id
+$id = (Invoke-RestMethod -Method Post -Uri $api -Headers $rosa.Headers -ContentType 'application/json' -Body $body).id
 Write-Host "   Pedido de Rosa: $id"
 $deadline = (Get-Date).AddSeconds(180)
-do { Start-Sleep -Seconds 5; $status = (Invoke-RestMethod -Uri "$api/$id").status } while ($status -eq 'PENDING' -and (Get-Date) -lt $deadline)
+do { Start-Sleep -Seconds 5; $status = (Invoke-RestMethod -Uri "$api/$id" -Headers $rosa.Headers).status } while ($status -eq 'PENDING' -and (Get-Date) -lt $deadline)
 if ($status -ne 'REJECTED') { throw "Esperaba REJECTED y el pedido está en $status" }
 Write-Host "   El pedido quedó $status"
 Show-Papers
