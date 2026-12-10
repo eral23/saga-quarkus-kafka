@@ -71,11 +71,11 @@ public class PanacheOrderRepository implements OrderRepository {
     }
 
     @Override
-    public Optional<Order> findByIdempotencyKey(UUID idempotencyKey) {
+    public Optional<Order> findByIdempotencyKey(UUID customerId, UUID idempotencyKey) {
         if (idempotencyKey == null) {
             return Optional.empty();
         }
-        return entities.find("idempotencyKey", idempotencyKey).firstResultOptional().map(mapper::toDomain);
+        return entities.find("idempotencyKey = ?1 and customerId = ?2" , idempotencyKey,customerId).firstResultOptional().map(mapper::toDomain);
     }
 
     @Override

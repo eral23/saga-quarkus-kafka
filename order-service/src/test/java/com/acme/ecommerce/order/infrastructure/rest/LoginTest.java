@@ -65,6 +65,25 @@ class LoginTest {
                 .body("customerId", equalTo(ROSA));      // el pedido tiene que quedar a nombre de ROSA
     }
 
+    @Test
+    @TestSecurity(user = ROSA)                           // entra ROSA
+    void rosaAndBetoCanUseTheSameChequeNumber() {
+        UUID cheque = UUID.randomUUID();
+        newOrderOf(BETO, cheque);                        // Beto ya compró con ese número de cheque
+
+        given().contentType(ContentType.JSON)
+                .header("Idempotency-Key", cheque.toString())   // …y Rosa compra con el MISMO número
+                .body("""
+                        {
+                          "customerId": "%s",
+                          "currency": "PEN",
+                          "items": [ {"productId": "SKU-1001", "quantity": 1, "unitPrice": 10.00} ]
+                        }""".formatted(ROSA))
+                .when().post("/api/v1/orders")
+                .then().statusCode(201)
+                .body("customerId", equalTo(ROSA));      // a Rosa le tiene que salir SU pedido
+    }
+
     // ----------------------------------------------------------------- ayudante (ya hecho)
 
     @Inject
@@ -72,7 +91,11 @@ class LoginTest {
 
     /** Guarda un pedido de ese cliente, y devuelve el id del pedido. */
     private UUID newOrderOf(String customer) {
+        return newOrderOf(customer, null);               // sin número de cheque
+    }
+
+    private UUID newOrderOf(String customer, UUID cheque) {
         return orderService.createOrder(new CreateOrderCommand(UUID.fromString(customer), "PEN",
-                List.of(new CreateOrderCommand.Line("SKU-1001", 1, new BigDecimal("10.00"))))).getId();
+                List.of(new CreateOrderCommand.Line("SKU-1001", 1, new BigDecimal("10.00")))), cheque).getId();
     }
 }

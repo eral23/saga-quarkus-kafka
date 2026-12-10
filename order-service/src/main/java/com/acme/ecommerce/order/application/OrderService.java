@@ -51,7 +51,7 @@ public class OrderService {
         Objects.requireNonNull(command, "command must not be null");
 
         // El doble clic: si YA hay un pedido con este número, devuelve ESE y no crees otro.
-        Optional<Order> found = orderRepository.findByIdempotencyKey(idempotencyKey);
+        Optional<Order> found = orderRepository.findByIdempotencyKey(command.customerId(), idempotencyKey);
         if (found.isPresent()) {
             return found.get();
         }

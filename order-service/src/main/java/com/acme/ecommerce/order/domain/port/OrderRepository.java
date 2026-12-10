@@ -16,8 +16,8 @@ public interface OrderRepository {
     /** Guarda un pedido NUEVO con su "número de cheque" (puede ser null: entonces no hay protección de doble clic). */
     Order save(Order order, UUID idempotencyKey);
 
-    /** ¿Ya hay un pedido con este "número de cheque"? (Con null, nunca lo hay.) */
-    Optional<Order> findByIdempotencyKey(UUID idempotencyKey);
+    /** ¿Este cliente ya tiene un pedido con este "número de cheque"? (Con null, nunca lo hay.) */
+    Optional<Order> findByIdempotencyKey(UUID customerId, UUID idempotencyKey);
 
     Optional<Order> findById(UUID orderId);
 
