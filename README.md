@@ -1,5 +1,7 @@
 # Sistema de pedidos con microservicios
 
+[![tests](https://github.com/eral23/saga-quarkus-kafka/actions/workflows/tests.yml/badge.svg)](https://github.com/eral23/saga-quarkus-kafka/actions/workflows/tests.yml)
+
 Una tienda online hecha con **cuatro servicios independientes** (pedidos, inventario, pagos y notificaciones). Cada uno tiene
 su propia base de datos, y se comunican por **mensajes** con Kafka: si uno se cae, los demás siguen, y el trabajo pendiente
 se retoma cuando vuelve.

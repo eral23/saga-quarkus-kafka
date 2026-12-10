@@ -1,0 +1,37 @@
+# El robot (integración continua): cada vez que se sube código, pasa los tests de los cuatro servicios.
+name: tests
+
+# CUÁNDO se dispara: con cada "git push" a main, y con cada propuesta de cambio (pull request).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Mínimo privilegio: el robot solo puede LEER el código.
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-latest          # un Linux limpio, prestado por GitHub (ya trae Docker)
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false              # si un servicio falla, los demás siguen: así se ve todo lo que falla
+      matrix:
+        service: [order-service,inventory-service, notification-service, payment-service]
+
+    steps:
+      - name: Baja el código
+        uses: actions/checkout@v7
+
+      - name: Instala Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Pasa los tests
+        working-directory: ${{ matrix.service }}
+        run: mvn test
