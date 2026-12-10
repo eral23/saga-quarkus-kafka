@@ -20,14 +20,14 @@ ejecutan **en modo producción** (perfil `prod`, sin Dev Services), con sus vari
 | `config/server.properties` | La configuración de seguridad de Kafka, comentada línea a línea |
 | `config/keycloak/` | La tienda dentro de Keycloak (el *realm*): qué página puede pedir pases y cuánto duran |
 | `scripts/` | Funciones de ayuda (no hace falta tocarlas) |
-| `1-` … `8c-`, `9-` | Los pasos, en orden |
+| `1-` … `8d-`, `9-` | Los pasos, en orden |
 
 ## Los pasos (abre PowerShell en esta carpeta)
 
 ```powershell
 .\1-generar-certificados.ps1     # la CA, el "DNI" de Kafka y el truststore de los servicios
 .\2-arrancar-infraestructura.ps1 # Kafka protegido, Apicurio, las 4 bases de datos, Mailpit y Keycloak
-.\3-crear-usuarios-y-permisos.ps1# 4 usuarios, 14 topics y 25 ACLs (mínimo privilegio)
+.\3-crear-usuarios-y-permisos.ps1# 4 usuarios, 14 topics y 33 ACLs (mínimo privilegio)
 .\4-registrar-esquemas.ps1       # el "pipeline de CI": 22 contratos con la regla FULL
 .\5-arrancar-servicios.ps1       # los cuatro servicios en modo producción + el stock inicial
 .\6-crear-pedido.ps1             # la SAGA: pedidos A (APPROVED), B y C (REJECTED, C con compensación)
@@ -35,6 +35,7 @@ ejecutan **en modo producción** (perfil `prod`, sin Dev Services), con sus vari
 .\8-historia-de-rosa.ps1         # un cobro que llega TARDE: reembolso + correo en Mailpit (~2 min)
 .\8b-apagar-order-service.ps1    # ¿sale el correo con order-service apagado? (~4 min)
 .\8c-correo-real.ps1 -Ensayo     # opcional: UN correo de verdad (-Ensayo: solo a Mailpit) (~3 min)
+.\8d-simulacro-alarma.ps1        # ¿suena la alarma si un mensaje cae en una DLQ? (~1 min)
 .\9-apagar.ps1                   # apaga todo (-SoloServicios / -BorrarTodo)
 ```
 
@@ -46,7 +47,7 @@ ejecutan **en modo producción** (perfil `prod`, sin Dev Services), con sus vari
 
 ## Qué deberías ver
 
-**Paso 3**: la tabla del mínimo privilegio, convertida en reglas reales de Kafka (25 ACLs):
+**Paso 3**: la tabla del mínimo privilegio, convertida en reglas reales de Kafka (33 ACLs):
 
 | Usuario | Puede | Sobre | Para qué |
 |---|---|---|---|
@@ -66,6 +67,7 @@ ejecutan **en modo producción** (perfil `prod`, sin Dev Services), con sus vari
 | `notification-service` | READ | topic `payment-refunded` | enterarse de los reembolsos |
 | `notification-service` | READ | grupo `notification-service` | llevar su propio offset |
 | `notification-service` | WRITE | topic `payment-refunded-notification-dlq` | su DLQ. **No publica nada más**: si le roban la contraseña, nadie puede inventarse reembolsos |
+| `notification-service` | READ | las 7 DLQs y el grupo `dlq-alarm` | la **alarma**: avisar al equipo cuando un mensaje cae en una cesta |
 
 > Desde el bloque 6d, Pagos **ya no** lee `order-created` (cobraría antes de que Inventario reservara):
 > ese permiso y su DLQ (`order-created-payment-dlq`) **desaparecieron**. Mínimo privilegio también es *quitar*.
@@ -157,6 +159,10 @@ tu `.env` (nunca en `.env.example`) estas claves, y al acabar **anula** la contr
 Un correo enviado **no se deshace**, así que hay dos candados: *todos los correos van a una sola dirección*, y la *lista
 blanca* del mailer frena cualquier otra. Al terminar, `notification-service` vuelve **siempre** a Mailpit.
 
+**Paso 8d**: un **simulacro** de la alarma. El administrador deja un mensaje de prueba en cada una de las 7 cestas (DLQ), y
+`notification-service` tiene que mandar un correo al equipo (`equipo@example.com`, en Mailpit) por cada una. Si falta alguno,
+la alarma está ciega en esa cesta: casi siempre, le falta un permiso.
+
 ## 🔍 Compruébalo tú mismo (sin creerte los scripts)
 Los scripts imprimen mensajes, y un mensaje puede mentir. Estas pruebas miran la **evidencia directamente**,
 con herramientas que no son los scripts del laboratorio. Ejecútalas con el laboratorio en marcha (después del paso 6).
@@ -176,7 +182,7 @@ function Show-Topics($user, $pw) { Invoke-KafkaCli -User $user -Password $pw -Ar
     '--bootstrap-server','localhost:9093','--command-config','/tmp/client.properties','--list') | Where-Object { $_ -match '^[a-z_]' } }
 Show-Topics 'inventory-service' $e['INVENTORY_SERVICE_KAFKA_PASSWORD']   # solo 3: inventory-commands, su DLQ, inventory-events
 Show-Topics 'payment-service'   $e['PAYMENT_SERVICE_KAFKA_PASSWORD']     # solo 5
-Show-Topics 'notification-service' $e['NOTIFICATION_SERVICE_KAFKA_PASSWORD'] # solo 2: payment-refunded y su DLQ
+Show-Topics 'notification-service' $e['NOTIFICATION_SERVICE_KAFKA_PASSWORD'] # solo 8: payment-refunded y las 7 DLQs (la alarma)
 Show-Topics 'admin'             $e['LAB_KAFKA_ADMIN_PASSWORD']           # todos
 Invoke-KafkaCli -User 'inventory-service' -Password 'adivinando' -Arguments @('/opt/kafka/bin/kafka-topics.sh',
     '--bootstrap-server','localhost:9093','--command-config','/tmp/client.properties','--list') | Select-String 'Authentication failed'

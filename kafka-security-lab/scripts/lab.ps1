@@ -111,6 +111,11 @@ function New-LabCustomer([string]$name) {
     }
 }
 
+# Las cestas (DLQ) del laboratorio: las vigila la alarma (mejora 3). Salen de la lista de contratos, sin repetir.
+function Get-LabDlqs {
+    return @(Get-LabContracts | ForEach-Object { $_.Topics } | Where-Object { $_ -like '*-dlq' } | Sort-Object -Unique)
+}
+
 # ReadAllText y no Get-Content: Get-Content pega propiedades ocultas al texto y ConvertTo-Json se cuelga con ellas.
 function Read-Contract([string]$relativePath) {
     return [IO.File]::ReadAllText((Join-Path $script:QuarkusRoot $relativePath), [Text.Encoding]::UTF8)

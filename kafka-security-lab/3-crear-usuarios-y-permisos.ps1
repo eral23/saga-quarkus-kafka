@@ -103,6 +103,12 @@ Add-Acl 'inventory-service' 'Write' 'topic' 'inventory-commands-inventory-dlq'
 Add-Acl 'notification-service' 'Read'  'topic' 'payment-refunded'
 Add-Acl 'notification-service' 'Read'  'group' 'notification-service'
 Add-Acl 'notification-service' 'Write' 'topic' 'payment-refunded-notification-dlq'
+# La ALARMA (mejora 3) también vive en notification-service: lee las cestas (DLQ) de TODOS, con su propio grupo.
+foreach ($dlq in Get-LabDlqs) {
+    Add-Acl 'notification-service' 'Read'  'topic' $dlq
+
+}
+Add-Acl 'notification-service' 'Read'  'group' 'dlq-alarm'
 
 Write-Step "Resumen: los permisos que hay ahora en Kafka"
 Invoke-Admin (@("$bin/kafka-acls.sh") + $common + @('--list'))
