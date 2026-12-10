@@ -1,0 +1,39 @@
+{
+  "type": "record",
+  "name": "PaymentFailed",
+  "namespace": "com.acme.ecommerce.payment.events",
+  "doc": "El cobro de un pedido fue RECHAZADO por una regla de negocio (no por un fallo técnico: esos se reintentan o van a la DLQ). Dueño del contrato: payment-service. Topic: payment-failed. Key del mensaje = orderId.",
+  "fields": [
+    {
+      "name": "eventId",
+      "doc": "Id único de ESTE evento. El consumidor lo usa para la idempotencia (¿ya lo procesé?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "occurredAt",
+      "doc": "Cuándo se rechazó el cobro, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Id del pedido que no se pudo cobrar. También es la KEY del mensaje.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "reason",
+      "doc": "Motivo del rechazo, para que el código decida. Un lector que no conozca un motivo nuevo lo leerá como UNKNOWN.",
+      "type": {
+        "type": "enum",
+        "name": "PaymentFailureReason",
+        "doc": "Motivos de rechazo. Añadir un símbolo es compatible (FULL) gracias al default.",
+        "symbols": ["UNKNOWN", "AMOUNT_LIMIT_EXCEEDED"],
+        "default": "UNKNOWN"
+      }
+    },
+    {
+      "name": "detail",
+      "doc": "Explicación para personas (logs, soporte). No la uses en la lógica: para eso está reason.",
+      "type": "string"
+    }
+  ]
+}

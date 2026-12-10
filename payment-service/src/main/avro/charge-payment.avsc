@@ -1,0 +1,38 @@
+{
+  "type": "record",
+  "name": "ChargePayment",
+  "namespace": "com.acme.ecommerce.payment.commands",
+  "doc": "COMANDO (una orden, no un hecho): cobra un pedido. Lo envía el orquestador de la saga (order-service) DESPUÉS de reservar el stock. Dueño del contrato: payment-service, porque es quien lo RECIBE. Topic: payment-commands (preparado para más comandos de Pagos). Key del mensaje = orderId. Pagos responde con PaymentCompleted o PaymentFailed.",
+  "fields": [
+    {
+      "name": "commandId",
+      "doc": "Id único de ESTE comando. Pagos lo usa para la idempotencia (¿ya cumplí esta orden?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "issuedAt",
+      "doc": "Cuándo se dio la orden, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Pedido a cobrar. También es la KEY del mensaje.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "customerId",
+      "doc": "Cliente al que se cobra.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "amount",
+      "doc": "Importe exacto a cobrar, con 4 decimales. Compáralo con compareTo, nunca con equals.",
+      "type": { "type": "bytes", "logicalType": "decimal", "precision": 19, "scale": 4 }
+    },
+    {
+      "name": "currency",
+      "doc": "Código ISO 4217 de la moneda (PEN, USD, EUR...).",
+      "type": "string"
+    }
+  ]
+}

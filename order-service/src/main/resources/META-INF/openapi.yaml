@@ -1,0 +1,307 @@
+openapi: 3.0.3
+info:
+  title: Order Service API
+  description: |
+    API REST del microservicio de pedidos (Order Service).
+
+    Crear un pedido inicia la **Saga de pedido**: el pedido nace en estado `PENDING`
+    y transiciona de forma asíncrona a `APPROVED`, `REJECTED` o `CANCELLED`
+    según los eventos publicados por Payment Service e Inventory Service.
+
+    Todos los errores siguen el formato **Problem Details (RFC 9457)**
+    con el media type `application/problem+json`.
+  version: 1.0.0
+  contact:
+    name: Equipo Order Service
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Entorno local (quarkus dev)
+tags:
+  - name: Orders
+    description: Gestión del ciclo de vida de los pedidos
+
+paths:
+  /orders:
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Crea un pedido e inicia la saga
+      description: |
+        Registra el pedido en estado `PENDING`. La aprobación o rechazo ocurre
+        de forma asíncrona; consulte `GET /orders/{orderId}` para conocer el estado final.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Pedido creado en estado PENDING
+          headers:
+            Location:
+              description: URI absoluta del pedido creado
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: Lista pedidos paginados (más recientes primero)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Página de pedidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /orders/{orderId}:
+    get:
+      tags: [Orders]
+      operationId: getOrderById
+      summary: Obtiene un pedido por su identificador
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Pedido encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: Identificador del pedido (UUID)
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Número de página (base 0)
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      description: Tamaño de página
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  responses:
+    BadRequest:
+      description: La petición no cumple el contrato (formato o validación)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: El recurso no existe
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnprocessableEntity:
+      description: La petición es válida sintácticamente pero viola una regla de negocio
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    InternalError:
+      description: Error inesperado del servidor
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    CreateOrderRequest:
+      type: object
+      required: [customerId, currency, items]
+      properties:
+        customerId:
+          type: string
+          format: uuid
+          example: 3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b
+        currency:
+          type: string
+          description: Código de moneda ISO 4217
+          pattern: '^[A-Z]{3}$'
+          example: PEN
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OrderItemRequest'
+
+    OrderItemRequest:
+      type: object
+      required: [productId, quantity, unitPrice]
+      properties:
+        productId:
+          type: string
+          description: SKU del producto
+          pattern: '^[A-Z0-9-]{3,40}$'
+          example: SKU-1001
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000
+          example: 2
+        unitPrice:
+          type: number
+          description: Precio unitario (sin `format` para que se genere como BigDecimal)
+          minimum: 0.01
+          example: 49.90
+
+    OrderResponse:
+      type: object
+      required: [id, customerId, status, currency, items, totalAmount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        currency:
+          type: string
+          example: PEN
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItemResponse'
+        totalAmount:
+          type: number
+          example: 99.80
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrderItemResponse:
+      type: object
+      required: [productId, quantity, unitPrice, lineTotal]
+      properties:
+        productId:
+          type: string
+          example: SKU-1001
+        quantity:
+          type: integer
+          format: int32
+          example: 2
+        unitPrice:
+          type: number
+          example: 49.90
+        lineTotal:
+          type: number
+          example: 99.80
+
+    OrderStatus:
+      type: string
+      description: Estado del pedido dentro de la saga
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED]
+
+    OrderPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderResponse'
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+
+    ProblemDetail:
+      type: object
+      description: Detalle de error según RFC 9457 (Problem Details for HTTP APIs)
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://api.acme.example/problems/validation-error
+        title:
+          type: string
+          example: Validation failed
+        status:
+          type: integer
+          format: int32
+          example: 400
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+          example: /api/v1/orders
+        errors:
+          type: array
+          description: Errores de validación por campo (solo en respuestas 400)
+          items:
+            $ref: '#/components/schemas/FieldError'
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          example: items[0].quantity
+        message:
+          type: string
+          example: must be greater than or equal to 1

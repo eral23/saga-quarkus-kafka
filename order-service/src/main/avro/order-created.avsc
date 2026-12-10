@@ -1,0 +1,57 @@
+{
+  "type": "record",
+  "name": "OrderCreated",
+  "namespace": "com.acme.ecommerce.order.events",
+  "doc": "Se ha creado un pedido en estado PENDING. Es el primer paso de la saga del pedido.",
+  "fields": [
+    {
+      "name": "eventId",
+      "doc": "Id único de ESTE evento. El consumidor lo usa para la idempotencia (¿ya lo procesé?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "occurredAt",
+      "doc": "Cuándo ocurrió el hecho, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Id del pedido. También es la KEY del mensaje: mismo pedido, misma partición, mismo orden.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "customerId",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "currency",
+      "doc": "Código ISO 4217 de la moneda (PEN, USD, EUR...).",
+      "type": "string"
+    },
+    {
+      "name": "totalAmount",
+      "doc": "Importe total exacto. Siempre con 4 decimales, como el NUMERIC(19,4) de la base de datos.",
+      "type": { "type": "bytes", "logicalType": "decimal", "precision": 19, "scale": 4 }
+    },
+    {
+      "name": "lines",
+      "doc": "Las líneas del pedido. Inventario las necesita para reservar el stock sin tener que preguntarnos.",
+      "type": {
+        "type": "array",
+        "items": {
+          "type": "record",
+          "name": "OrderLineItem",
+          "doc": "Una línea del pedido: qué producto, cuántas unidades y a qué precio.",
+          "fields": [
+            { "name": "productId", "type": "string" },
+            { "name": "quantity", "type": "int" },
+            {
+              "name": "unitPrice",
+              "type": { "type": "bytes", "logicalType": "decimal", "precision": 19, "scale": 4 }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

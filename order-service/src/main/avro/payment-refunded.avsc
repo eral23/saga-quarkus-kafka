@@ -1,0 +1,43 @@
+{
+  "type": "record",
+  "name": "PaymentRefunded",
+  "namespace": "com.acme.ecommerce.payment.events",
+  "doc": "Se ha devuelto el dinero de un cobro (respuesta a RefundPayment). Dueño del contrato: payment-service. Topic: payment-refunded. Key del mensaje = orderId. Lo escuchan order-service (marca el reembolso como hecho) y notification-service (manda un correo al cliente).",
+  "fields": [
+    {
+      "name": "eventId",
+      "doc": "Id único de ESTE evento. El consumidor lo usa para la idempotencia (¿ya lo procesé?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "occurredAt",
+      "doc": "Cuándo se devolvió el dinero, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "paymentId",
+      "doc": "Id del cobro devuelto en payment-service.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Id del pedido. También es la KEY del mensaje: mismo pedido, misma partición, mismo orden.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "customerId",
+      "doc": "Cliente al que se le devolvió el dinero (p. ej. para avisarle por correo).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "amount",
+      "doc": "Importe devuelto exacto (el mismo que se cobró), con 4 decimales. Compáralo con compareTo, nunca con equals.",
+      "type": { "type": "bytes", "logicalType": "decimal", "precision": 19, "scale": 4 }
+    },
+    {
+      "name": "currency",
+      "doc": "Código ISO 4217 de la moneda (PEN, USD, EUR...).",
+      "type": "string"
+    }
+  ]
+}

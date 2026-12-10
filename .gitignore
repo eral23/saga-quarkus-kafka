@@ -1,0 +1,13 @@
+# Lo que NUNCA entra en Git. (Cada servicio y el laboratorio tienen ADEMÁS su propio .gitignore.)
+
+# Secretos
+.env
+
+# Lo que fabrica Maven (se puede volver a fabricar)
+target/
+
+# Cosas de mi editor
+.idea/
+
+# Notas personales
+historial-chat-*.md

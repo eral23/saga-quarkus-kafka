@@ -1,0 +1,23 @@
+{
+  "type": "record",
+  "name": "StockReleased",
+  "namespace": "com.acme.ecommerce.inventory.events",
+  "doc": "RESPUESTA a ReleaseStock: la reserva del pedido se liberó y el stock vuelve a estar disponible (o no había nada que liberar). Con este evento termina la compensación. Dueño del contrato: inventory-service. Topic: inventory-events (el MISMO que StockReserved, para que lleguen en orden). Key = orderId.",
+  "fields": [
+    {
+      "name": "eventId",
+      "doc": "Id único de ESTE evento. El orquestador lo usa para la idempotencia (¿ya lo procesé?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "occurredAt",
+      "doc": "Cuándo se liberó, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Pedido cuya reserva se liberó. También es la KEY del mensaje.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    }
+  ]
+}

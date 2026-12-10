@@ -1,0 +1,23 @@
+{
+  "type": "record",
+  "name": "StockReserved",
+  "namespace": "com.acme.ecommerce.inventory.events",
+  "doc": "RESPUESTA a ReserveStock: TODO el stock del pedido quedó reservado. Dueño del contrato: inventory-service. Topic: inventory-events. Key del mensaje = orderId.",
+  "fields": [
+    {
+      "name": "eventId",
+      "doc": "Id único de ESTE evento. El orquestador lo usa para la idempotencia (¿ya lo procesé?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "occurredAt",
+      "doc": "Cuándo se reservó, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Pedido cuyo stock quedó reservado. También es la KEY del mensaje.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    }
+  ]
+}

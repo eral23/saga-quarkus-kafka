@@ -1,0 +1,93 @@
+# =====================================================================
+# Laboratorio de seguridad: la "mini-producción" en tu PC.
+# Las contraseñas salen del archivo .env (que NUNCA va a Git).
+# =====================================================================
+name: kafka-security-lab
+
+services:
+
+  # Kafka protegido: SSL/TLS + SASL/SCRAM + ACLs (ver config/server.properties)
+  kafka:
+    image: apache/kafka:4.2.0
+    container_name: lab-kafka
+    ports:
+      - "9093:9093"          # solo se publica la puerta SASL_SSL
+    environment:
+      LAB_STORE_PASSWORD: ${LAB_STORE_PASSWORD}
+      LAB_KAFKA_ADMIN_PASSWORD: ${LAB_KAFKA_ADMIN_PASSWORD}
+    volumes:
+      - ./config:/lab/config:ro
+      - ./certs:/lab/certs:ro
+      - ./scripts:/lab/scripts:ro
+    # 1) Prepara el almacenamiento y crea el usuario "admin" (SCRAM) ANTES de arrancar.
+    # 2) Arranca Kafka con nuestro server.properties.
+    command:
+      - bash
+      - -c
+      - >
+        /opt/kafka/bin/kafka-storage.sh format --ignore-formatted
+        --cluster-id q1Sh-9_ISia_zwGINzRvyQ
+        --config /lab/config/server.properties
+        --add-scram "SCRAM-SHA-512=[name=admin,password=$${LAB_KAFKA_ADMIN_PASSWORD}]"
+        && exec /opt/kafka/bin/kafka-server-start.sh /lab/config/server.properties
+
+  # Schema Registry (en el laboratorio, sin login: su autenticación necesitaría además un Keycloak)
+  apicurio:
+    image: quay.io/apicurio/apicurio-registry:3.1.7
+    container_name: lab-apicurio
+    ports:
+      - "8085:8080"
+
+  # Una base de datos POR SERVICIO
+  orders-db:
+    image: postgres:18
+    container_name: lab-orders-db
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${ORDERS_DB_PASSWORD}
+    ports:
+      - "15432:5432"
+
+  payments-db:
+    image: postgres:18
+    container_name: lab-payments-db
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD}
+    ports:
+      - "15433:5432"
+
+  # Módulo 4, bloque 6: el tercer servicio de la saga, con SU base de datos
+  inventory-db:
+    image: postgres:18
+    container_name: lab-inventory-db
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD}
+    ports:
+      - "15434:5432"
+
+  # Módulo 4, bloque 7e: el cuarto servicio (los correos de reembolso), con SU base de datos
+  notifications-db:
+    image: postgres:18
+    container_name: lab-notifications-db
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
+    ports:
+      - "15435:5432"
+
+  # La oficina de correos DE JUGUETE: recibe por SMTP (1025) y enseña la bandeja en una web (8025).
+  # Ningún correo sale de tu PC. (Versión fijada: una imagen "latest" podría cambiar sin avisar.)
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    container_name: lab-mailpit
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"   # que no pregunte a Internet si hay versión nueva: el lab no habla con nadie de fuera
+    ports:
+      - "1025:1025"          # SMTP: aquí entrega notification-service
+      - "8025:8025"          # la ventanilla web: http://localhost:8025

@@ -1,0 +1,4 @@
+# Secretos y material generado: NUNCA a Git
+.env
+certs/
+logs/

@@ -1,0 +1,23 @@
+{
+  "type": "record",
+  "name": "ReleaseStock",
+  "namespace": "com.acme.ecommerce.inventory.commands",
+  "doc": "COMANDO DE COMPENSACIÓN: libera lo que se reservó para un pedido (p. ej. porque el cobro falló). Idempotente: liberar dos veces, o liberar algo que nunca se reservó, no hace nada (y responde StockReleased igual). Dueño del contrato: inventory-service. Topic: inventory-commands (el MISMO que ReserveStock, para que lleguen en orden). Key = orderId.",
+  "fields": [
+    {
+      "name": "commandId",
+      "doc": "Id único de ESTE comando. Inventario lo usa para la idempotencia (¿ya cumplí esta orden?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "issuedAt",
+      "doc": "Cuándo se dio la orden, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Pedido cuya reserva hay que liberar. Inventario ya sabe QUÉ reservó para él: no hace falta repetir las líneas. También es la KEY.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    }
+  ]
+}

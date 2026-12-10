@@ -1,0 +1,39 @@
+{
+  "type": "record",
+  "name": "StockRejected",
+  "namespace": "com.acme.ecommerce.inventory.events",
+  "doc": "RESPUESTA a ReserveStock: NO se reservó NADA (todo o nada). Es un 'no' del negocio, no un fallo técnico. Dueño del contrato: inventory-service. Topic: inventory-events. Key del mensaje = orderId.",
+  "fields": [
+    {
+      "name": "eventId",
+      "doc": "Id único de ESTE evento. El orquestador lo usa para la idempotencia (¿ya lo procesé?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "occurredAt",
+      "doc": "Cuándo se rechazó la reserva, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Pedido que no se pudo reservar. También es la KEY del mensaje.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "reason",
+      "doc": "Motivo del rechazo, para que el código decida. Un lector que no conozca un motivo nuevo lo leerá como UNKNOWN.",
+      "type": {
+        "type": "enum",
+        "name": "StockRejectionReason",
+        "doc": "Motivos de rechazo. Añadir un símbolo es compatible (FULL) gracias al default.",
+        "symbols": ["UNKNOWN", "OUT_OF_STOCK", "UNKNOWN_PRODUCT"],
+        "default": "UNKNOWN"
+      }
+    },
+    {
+      "name": "detail",
+      "doc": "Explicación para personas (logs, soporte). No la uses en la lógica: para eso está reason.",
+      "type": "string"
+    }
+  ]
+}

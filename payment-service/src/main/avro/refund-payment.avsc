@@ -1,0 +1,33 @@
+{
+  "type": "record",
+  "name": "RefundPayment",
+  "namespace": "com.acme.ecommerce.payment.commands",
+  "doc": "COMANDO (una orden, no un hecho): devuelve el dinero de un cobro. Lo envía el orquestador de la saga (order-service) cuando llega un PaymentCompleted TARDÍO para un pedido que ya se está rechazando (el sereno se rindió). Es la COMPENSACIÓN del cobro. Dueño del contrato: payment-service, porque es quien lo RECIBE. Topic: payment-commands, el MISMO que ChargePayment: con la misma key, los ChargePayment de un pedido siempre llegan ANTES que su RefundPayment. Key del mensaje = orderId. Pagos responde con PaymentRefunded (también si ya lo había devuelto: repite la respuesta).",
+  "fields": [
+    {
+      "name": "commandId",
+      "doc": "Id único de ESTE comando. Pagos lo usa para la idempotencia (¿ya cumplí esta orden?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "issuedAt",
+      "doc": "Cuándo se dio la orden, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Pedido cuyo cobro hay que devolver. También es la KEY del mensaje.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "paymentId",
+      "doc": "El cobro a devolver, tal como lo anunció PaymentCompleted. Si no coincide con el cobro de ese pedido, es una contradicción.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "reason",
+      "doc": "Por qué se devuelve, para personas (soporte, auditoría). P. ej. 'late PaymentCompleted after timeout: payment'.",
+      "type": "string"
+    }
+  ]
+}

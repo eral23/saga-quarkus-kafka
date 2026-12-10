@@ -1,0 +1,6 @@
+# Finales de línea: siempre LF (los de Linux), también en Windows.
+# POR QUÉ: scripts/kafka-client.sh se ejecuta DENTRO de un contenedor Linux; con finales de Windows no arranca.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.jar binary
+*.png binary

@@ -1,0 +1,47 @@
+{
+  "type": "record",
+  "name": "ReserveStock",
+  "namespace": "com.acme.ecommerce.inventory.commands",
+  "doc": "COMANDO (una orden, no un hecho): reserva el stock de un pedido. Lo envía el orquestador de la saga (order-service). Dueño del contrato: inventory-service, porque es quien lo RECIBE (como el servidor de un API REST). Topic: inventory-commands. Key del mensaje = orderId.",
+  "fields": [
+    {
+      "name": "commandId",
+      "doc": "Id único de ESTE comando. Inventario lo usa para la idempotencia (¿ya cumplí esta orden?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "issuedAt",
+      "doc": "Cuándo se dio la orden, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Pedido para el que se reserva. También es la KEY: ReserveStock y ReleaseStock del mismo pedido van a la misma partición y llegan en orden.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "lines",
+      "doc": "Qué hay que reservar. Sin precios: a Inventario solo le importan productos y cantidades. Se reserva TODO o NADA.",
+      "type": {
+        "type": "array",
+        "items": {
+          "type": "record",
+          "name": "StockLine",
+          "doc": "Un producto y cuántas unidades reservar.",
+          "fields": [
+            {
+              "name": "productId",
+              "doc": "Código del producto (SKU).",
+              "type": "string"
+            },
+            {
+              "name": "quantity",
+              "doc": "Unidades a reservar (mayor que 0).",
+              "type": "int"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

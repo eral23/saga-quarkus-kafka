@@ -1,0 +1,38 @@
+{
+  "type": "record",
+  "name": "PaymentCompleted",
+  "namespace": "com.acme.ecommerce.payment.events",
+  "doc": "Se ha cobrado un pedido. Dueño del contrato: payment-service. Topic: payment-completed. Key del mensaje = orderId.",
+  "fields": [
+    {
+      "name": "eventId",
+      "doc": "Id único de ESTE evento. El consumidor lo usa para la idempotencia (¿ya lo procesé?).",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "occurredAt",
+      "doc": "Cuándo se cobró, en UTC con precisión de microsegundos.",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    {
+      "name": "paymentId",
+      "doc": "Id del pago en payment-service. Sirve para soporte y para pedir un reembolso.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "orderId",
+      "doc": "Id del pedido cobrado. También es la KEY del mensaje: mismo pedido, misma partición, mismo orden.",
+      "type": { "type": "string", "logicalType": "uuid" }
+    },
+    {
+      "name": "amount",
+      "doc": "Importe cobrado exacto, con 4 decimales. Compáralo con compareTo, nunca con equals.",
+      "type": { "type": "bytes", "logicalType": "decimal", "precision": 19, "scale": 4 }
+    },
+    {
+      "name": "currency",
+      "doc": "Código ISO 4217 de la moneda (PEN, USD, EUR...).",
+      "type": "string"
+    }
+  ]
+}
