@@ -1,6 +1,7 @@
 package com.acme.ecommerce.order.infrastructure.rest;
 
 import com.acme.ecommerce.order.application.OrderService;
+import com.acme.ecommerce.order.domain.exception.DuplicatePurchaseException;
 import com.acme.ecommerce.order.domain.model.Order;
 import com.acme.ecommerce.order.domain.port.PageRequest;
 import com.acme.ecommerce.order.infrastructure.rest.generated.api.OrdersApi;
@@ -9,6 +10,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
+import org.eclipse.microprofile.faulttolerance.Retry;
 
 import java.net.URI;
 import java.util.UUID;
@@ -34,6 +36,8 @@ public class OrdersResource implements OrdersApi {
         this.uriInfo = uriInfo;
     }
 
+    // Dos clics a la vez: si otro guardó antes el mismo número, VUELVE A INTENTARLO (y entonces ya lo encontrará).
+    @Retry(maxRetries = 1, retryOn = DuplicatePurchaseException.class)
     @Override
     public Response createOrder(CreateOrderRequest createOrderRequest, UUID idempotencyKey) {
         Order order = orderService.createOrder(mapper.toCommand(createOrderRequest), idempotencyKey);

@@ -5,6 +5,10 @@ import io.restassured.http.ContentType;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,6 +28,25 @@ class DoubleClickTest {
 
         assertEquals(first, second);
 
+    }
+
+    @Test
+    void twoClicksAtTheVerySameTime_alsoCreateOnlyOneOrder_andBothSeeIt() throws Exception {
+        ExecutorService twoFingers = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 5; round++) {
+                UUID number = UUID.randomUUID();
+                CountDownLatch go = new CountDownLatch(1);          // el pistoletazo de salida
+                Future<String> first = twoFingers.submit(() -> { go.await(); return buy(number); });
+                Future<String> second = twoFingers.submit(() -> { go.await(); return buy(number); });
+
+                go.countDown();                                       // ¡ya! los dos a la vez
+
+                assertEquals(first.get(), second.get());
+            }
+        } finally {
+            twoFingers.shutdownNow();
+        }
     }
 
     // ----------------------------------------------------------------- ayudante (ya hecho)

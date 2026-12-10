@@ -1,5 +1,6 @@
 package com.acme.ecommerce.order.infrastructure.persistence.panache;
 
+import com.acme.ecommerce.order.domain.exception.DuplicatePurchaseException;
 import com.acme.ecommerce.order.domain.model.Order;
 import com.acme.ecommerce.order.domain.port.OrderRepository;
 import com.acme.ecommerce.order.domain.port.PageRequest;
@@ -7,6 +8,7 @@ import com.acme.ecommerce.order.domain.port.PageResult;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
+import org.hibernate.exception.ConstraintViolationException;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;
@@ -23,6 +25,9 @@ import java.util.UUID;
  */
 @ApplicationScoped
 public class PanacheOrderRepository implements OrderRepository {
+
+    /** El UNIQUE de la migración V8. */
+    private static final String ONE_ORDER_PER_KEY = "uk_orders_idempotency_key";
 
     private static final Sort NEWEST_FIRST = Sort.descending("createdAt").and("id");
 
@@ -52,7 +57,16 @@ public class PanacheOrderRepository implements OrderRepository {
         Objects.requireNonNull(order, "order must not be null");
         OrderEntity entity = mapper.toEntity(order);
         entity.assignIdempotencyKey(idempotencyKey);
-        entities.persist(entity);
+        try {
+            // flush = hacer el INSERT YA (y no al final, con el COMMIT): así el UNIQUE contesta aquí mismo.
+            entities.persistAndFlush(entity);
+        } catch (ConstraintViolationException e) {
+            // El DUP_VAL_ON_INDEX de PL/SQL: otro clic a la vez guardó antes el mismo número.
+            if (ONE_ORDER_PER_KEY.equalsIgnoreCase(e.getConstraintName())) {
+                throw new DuplicatePurchaseException(idempotencyKey, e);
+            }
+            throw e;
+        }
         return order;
     }
 
