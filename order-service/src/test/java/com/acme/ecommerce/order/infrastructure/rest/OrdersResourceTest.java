@@ -95,7 +95,7 @@ class OrdersResourceTest {
     @Test
     void createOrder_withMissingRequiredField_returns400Problem() {
         String body = """
-                { "currency": "PEN", "items": [ {"productId": "SKU-1001", "quantity": 1, "unitPrice": 10} ] }""";
+                { "items": [ {"productId": "SKU-1001", "quantity": 1, "unitPrice": 10} ] }""";
 
         given().contentType(ContentType.JSON).body(body)
                 .when().post(ORDERS)
@@ -103,7 +103,7 @@ class OrdersResourceTest {
                 .statusCode(400)
                 .contentType(PROBLEM_JSON)
                 .body("status", equalTo(400))
-                .body("errors.field", hasItems("customerId"));
+                .body("errors.field", hasItems("currency"));
     }
 
     @Test

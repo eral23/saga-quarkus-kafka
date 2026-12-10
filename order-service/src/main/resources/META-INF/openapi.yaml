@@ -10,6 +10,9 @@ info:
 
     Todos los errores siguen el formato **Problem Details (RFC 9457)**
     con el media type `application/problem+json`.
+
+    Para usar la API hay que identificarse (cabecera `Authorization: Bearer <token>`).
+    Cada cliente ve y crea SOLO sus propios pedidos: quién es lo dice el token, no el mensaje.
   version: 1.0.0
   contact:
     name: Equipo Order Service
@@ -21,6 +24,9 @@ servers:
 tags:
   - name: Orders
     description: Gestión del ciclo de vida de los pedidos
+
+security:
+  - login: []
 
 paths:
   /orders:
@@ -57,6 +63,8 @@ paths:
                 $ref: '#/components/schemas/OrderResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
@@ -77,6 +85,8 @@ paths:
                 $ref: '#/components/schemas/OrderPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -94,12 +104,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
 
 components:
+  securitySchemes:
+    login:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: El "pase" que reparte la recepción (Keycloak).
+
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -146,8 +165,10 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: Falta el token, o no es válido
     NotFound:
-      description: El recurso no existe
+      description: El recurso no existe (o es de otro cliente)
       content:
         application/problem+json:
           schema:
@@ -168,12 +189,8 @@ components:
   schemas:
     CreateOrderRequest:
       type: object
-      required: [customerId, currency, items]
+      required: [ currency, items]
       properties:
-        customerId:
-          type: string
-          format: uuid
-          example: 3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b
         currency:
           type: string
           description: Código de moneda ISO 4217
