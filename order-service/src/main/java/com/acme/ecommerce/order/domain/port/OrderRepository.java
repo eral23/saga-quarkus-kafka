@@ -13,6 +13,12 @@ public interface OrderRepository {
 
     Order save(Order order);
 
+    /** Guarda un pedido NUEVO con su "número de cheque" (puede ser null: entonces no hay protección de doble clic). */
+    Order save(Order order, UUID idempotencyKey);
+
+    /** ¿Ya hay un pedido con este "número de cheque"? (Con null, nunca lo hay.) */
+    Optional<Order> findByIdempotencyKey(UUID idempotencyKey);
+
     Optional<Order> findById(UUID orderId);
 
     /** Pedidos ordenados del más reciente al más antiguo. */

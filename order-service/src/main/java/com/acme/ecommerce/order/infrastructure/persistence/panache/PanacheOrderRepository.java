@@ -48,6 +48,23 @@ public class PanacheOrderRepository implements OrderRepository {
     }
 
     @Override
+    public Order save(Order order, UUID idempotencyKey) {
+        Objects.requireNonNull(order, "order must not be null");
+        OrderEntity entity = mapper.toEntity(order);
+        entity.assignIdempotencyKey(idempotencyKey);
+        entities.persist(entity);
+        return order;
+    }
+
+    @Override
+    public Optional<Order> findByIdempotencyKey(UUID idempotencyKey) {
+        if (idempotencyKey == null) {
+            return Optional.empty();
+        }
+        return entities.find("idempotencyKey", idempotencyKey).firstResultOptional().map(mapper::toDomain);
+    }
+
+    @Override
     public Optional<Order> findById(UUID orderId) {
         return entities.findByIdOptional(orderId).map(mapper::toDomain);
     }

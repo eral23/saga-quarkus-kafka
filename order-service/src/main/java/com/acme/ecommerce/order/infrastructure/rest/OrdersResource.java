@@ -35,8 +35,8 @@ public class OrdersResource implements OrdersApi {
     }
 
     @Override
-    public Response createOrder(CreateOrderRequest createOrderRequest) {
-        Order order = orderService.createOrder(mapper.toCommand(createOrderRequest));
+    public Response createOrder(CreateOrderRequest createOrderRequest, UUID idempotencyKey) {
+        Order order = orderService.createOrder(mapper.toCommand(createOrderRequest), idempotencyKey);
         URI location = uriInfo.getAbsolutePathBuilder()
                 .path(order.getId().toString())
                 .build();

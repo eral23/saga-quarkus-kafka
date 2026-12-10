@@ -50,6 +50,10 @@ public class OrderEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** El "número de cheque" de la compra (doble clic). Vacío en los pedidos anteriores a la V8. */
+    @Column(name = "idempotency_key", updatable = false)
+    private UUID idempotencyKey;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<OrderLineEntity> lines = new ArrayList<>();
@@ -76,6 +80,11 @@ public class OrderEntity {
         this.totalAmount = totalAmount;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+    }
+
+    /** Le pone su "número de cheque", antes de guardarlo por primera vez. */
+    public void assignIdempotencyKey(UUID idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
     }
 
     /** Añade una línea manteniendo sincronizados los dos lados de la relación. */

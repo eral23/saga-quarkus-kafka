@@ -31,6 +31,11 @@ paths:
       description: |
         Registra el pedido en estado `PENDING`. La aprobación o rechazo ocurre
         de forma asíncrona; consulte `GET /orders/{orderId}` para conocer el estado final.
+
+        Para no comprar dos veces con un doble clic, envíe la cabecera `Idempotency-Key`:
+        dos peticiones con el mismo número son la MISMA compra, y devuelven el mismo pedido.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -96,6 +101,14 @@ paths:
 
 components:
   parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: El "número de cheque" de la compra. Lo inventa quien llama, uno nuevo por cada compra.
+      schema:
+        type: string
+        format: uuid
     OrderId:
       name: orderId
       in: path

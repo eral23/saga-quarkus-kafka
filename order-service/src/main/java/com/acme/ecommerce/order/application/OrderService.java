@@ -14,6 +14,7 @@ import org.jboss.logging.Logger;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -38,17 +39,29 @@ public class OrderService {
         this.clock = clock;
     }
 
-    /** Todo o nada: si algo falla a mitad, la base de datos no se queda con un pedido a medias. */
+    /** Sin "número de cheque": sin protección contra el doble clic. */
     @Transactional
     public Order createOrder(CreateOrderCommand command) {
+        return createOrder(command, null);
+    }
+
+    /** Todo o nada: si algo falla a mitad, la base de datos no se queda con un pedido a medias. */
+    @Transactional
+    public Order createOrder(CreateOrderCommand command, UUID idempotencyKey) {
         Objects.requireNonNull(command, "command must not be null");
+
+        // El doble clic: si YA hay un pedido con este número, devuelve ESE y no crees otro.
+        Optional<Order> found = orderRepository.findByIdempotencyKey(idempotencyKey);
+        if (found.isPresent()) {
+            return found.get();
+        }
 
         List<OrderLine> lines = command.lines().stream()
                 .map(line -> new OrderLine(line.productId(), line.quantity(), line.unitPrice()))
                 .toList();
 
         Order order = Order.create(command.customerId(), command.currency(), lines, clock);
-        Order saved = orderRepository.save(order);
+        Order saved = orderRepository.save(order, idempotencyKey);
 
         // Anuncia el hecho DENTRO de esta transacción: o se guardan el pedido y su evento, o ninguno.
         eventPublisher.publishOrderCreated(saved);

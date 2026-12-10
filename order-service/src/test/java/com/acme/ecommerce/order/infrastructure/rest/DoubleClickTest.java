@@ -1,0 +1,46 @@
+package com.acme.ecommerce.order.infrastructure.rest;
+
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.http.ContentType;
+import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+
+import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * El doble clic en "Comprar": Rosa pulsa dos veces, y tiene que salir UN solo pedido.
+ * Cada compra lleva su "número de cheque" (la cabecera Idempotency-Key): mismo número = misma compra.
+ */
+@QuarkusTest
+class DoubleClickTest {
+
+    @Test
+    void twoClicksWithTheSameNumber_createOnlyOneOrder() {
+        UUID number = UUID.randomUUID();   // el número de cheque de ESTA compra
+        String first = buy(number);
+        String second = buy(number);
+
+        assertEquals(first, second);
+
+    }
+
+    // ----------------------------------------------------------------- ayudante (ya hecho)
+
+    /** Pulsa "Comprar" con ese número de cheque, y devuelve el id del pedido que contesta el sistema. */
+    private static String buy(UUID number) {
+        return given()
+                .contentType(ContentType.JSON)
+                .header("Idempotency-Key", number.toString())
+                .body("""
+                        {
+                          "customerId": "3f2b8c1e-9a4d-4f6e-8b7a-2c1d0e9f8a7b",
+                          "currency": "PEN",
+                          "items": [ {"productId": "SKU-1001", "quantity": 2, "unitPrice": 49.90} ]
+                        }""")
+                .when().post("/api/v1/orders")
+                .then().statusCode(201)
+                .extract().path("id");
+    }
+}
